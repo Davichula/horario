@@ -67,6 +67,8 @@ Se puede instalar en el móvil como si fuera una app y abre sin internet. Si ini
 | `alimentos.js` | Más de 300 alimentos básicos con sus valores por 100 g (tablas BEDCA / USDA). |
 | `buscador.js` | La búsqueda "inteligente": entiende tildes, plurales, erratas y sinónimos. |
 | `openfoodfacts.js` | Productos de supermercado por código de barras o por nombre (Open Food Facts). |
+| `sudor.js`, `sudor-ui.js` | El test de sudor y la recomendación de bebida y sal para cada sesión. |
+| `energia.js`, `energia-ui.js` | La energía disponible de la semana (comida menos entreno, por kg de masa magra) y su aviso. |
 
 ### Supabase (`supabase/`)
 
@@ -152,6 +154,13 @@ En **Planes** diseño una sesión (calentamiento, series, recuperaciones...). Se
 - **Hoy**: anillo de calorías, macros y las comidas del día. Los alimentos se buscan en la lista propia (`alimentos.js`), por código de barras con la cámara o en Open Food Facts. Las comidas que repito se pueden guardar con nombre y añadir de un toque. Al añadir o quitar algo sale un aviso abajo con **Deshacer**.
 - **Progreso**: mi peso (media de 7 días) y su ritmo. Con unas semanas de datos ajusta el objetivo a mi gasto real.
 - **Objetivo**: mis datos y cómo se calcula el objetivo de calorías y macros. Los días de entreno se suma lo que voy a gastar (con lo planeado en Planes y, cuando llega, lo real del Garmin).
+
+### Comer según el entreno
+
+- **Carbos por kg según el día**: el objetivo cambia con la carga del entreno (descanso 3–4 g/kg, ligera 4–5, moderada 5–7, exigente 6–10, muy larga 8–12). Los días de descanso se come algo menos y los duros sin déficit. En Hoy sale la carga del día y cómo repartir los carbos entre comidas (⚡ en las comidas de antes y después de entrenar). Se puede desactivar en Objetivo.
+- **Comer durante la sesión**: en el plan del día, para sesiones de más de una hora, cuántos gramos de carbos por hora tomar y con qué (mis geles, barritas o bebidas primero). Al acabar, se apunta lo que tomé con un toque y la app sube poco a poco el ritmo según lo que ya he tolerado (entrenar el intestino).
+- **Test de sudor** (en Progreso): pesarse antes y después de una sesión de al menos una hora y apuntar lo bebido. Con eso el plan dice cuánto beber por hora y cuánta sal, y cuánto beber al acabar.
+- **Energía disponible** (en Semana): lo que como menos lo que gasto entrenando, por kg de masa magra, en los últimos 7 días. Por debajo de 30 kcal/kg avisa (riesgo de déficit de energía relativa, RED-S) y cuenta en el semáforo de Entreno.
 
 ### Escáner de códigos de barras
 
