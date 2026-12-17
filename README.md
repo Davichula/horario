@@ -133,6 +133,8 @@ Todo se guarda primero en el navegador (localStorage). Si inicio sesión con mi 
 
 La dirección del proyecto y la clave pública (`anon`) de Supabase están al principio de `sincronizar.js`. Esa clave está pensada para ir dentro de la web: no es secreta. Si se dejan vacías, la app funciona igual pero solo en ese dispositivo.
 
+La app solo deja **entrar**, no crear cuentas: el registro está cerrado en Supabase (Authentication → Sign In / Providers → *Allow new users to sign up* desactivado). Para crear una cuenta nueva: Authentication → Users → **Add user**.
+
 ## Entreno (actividades del Garmin)
 
 Apartados: **Hoy** (semáforo de recuperación), **Resumen**, **Forma** (forma física, cansancio, frescura y riesgo de lesión), **Salud**, **Deportes** (una página por deporte, con récords), **Actividades** y **Planes**.
@@ -177,6 +179,7 @@ Cada parte se instala una sola vez y es independiente de las demás:
 1. En Supabase → **SQL Editor**, ejecutar el `.sql` de la parte que quiera (`avisos.sql`, `garmin.sql`, `intervals.sql`, `peso.sql`). Algunos llevan al final instrucciones para actualizar una instalación antigua.
 2. En Supabase → **Edge Functions → Deploy a new function → Via Editor**, crear la función con el mismo nombre (`avisos`, `garmin`, `intervals` o `peso`) y pegar su `index.ts` entero.
 3. La función `peso` se despliega **sin comprobar JWT** (desactivar *Verify JWT*), porque la llama el Atajo sin sesión; su seguridad es el token del enlace.
-4. Las claves (Garmin, Intervals.icu) se pegan desde la app, en su sección. Se guardan en tablas que solo la función puede leer: la web nunca las ve.
+4. La llamada automática de `garmin` (cada minuto) lleva una clave secreta de la tabla `cron_secreto`, que crea `garmin.sql`. Sin ella la función no sincroniza a nadie, aunque se la llame con la clave pública.
+5. Las claves (Garmin, Intervals.icu) se pegan desde la app, en su sección. Se guardan en tablas que solo la función puede leer: la web nunca las ve.
 
 La tabla `datos`, donde se sincroniza todo, no tiene un `.sql` en este repositorio.

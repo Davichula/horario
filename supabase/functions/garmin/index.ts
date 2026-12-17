@@ -2,9 +2,10 @@
 // Función "garmin" de Supabase: trae tus actividades del Garmin solas.
 // ---------------------------------------------------------------------
 // Se ejecuta en los servidores de Supabase, no en la web. La llaman:
-//   - pg_cron, cada minuto (ver supabase/garmin.sql), sin usuario:
-//     sincroniza a todos los que hayan conectado su Garmin. Si no queda
-//     nada pendiente, solo pregunta a Garmin cada pocos minutos.
+//   - pg_cron, cada minuto (ver supabase/garmin.sql), sin usuario pero
+//     con la clave de la tabla cron_secreto: sincroniza a todos los que
+//     hayan conectado su Garmin. Si no queda nada pendiente, solo pregunta
+//     a Garmin cada pocos minutos.
 //   - la app, con tu sesión iniciada, para:
 //       { accion: "conectar", clave }  guardar tu clave personal de Garmin
 //       { accion: "sincronizar" }      traer lo nuevo ahora mismo
@@ -341,6 +342,13 @@ Deno.serve(async (peticion) => {
   const { data: { user } } = await supabase.auth.getUser(jwt).catch(() => ({ data: { user: null } }));
 
   if (!user) {
+    // Sin sesión solo puede llamar el reloj (pg_cron), que manda la clave de
+    // la tabla cron_secreto (ver supabase/garmin.sql). Así nadie de fuera
+    // puede lanzar la sincronización de todos en bucle.
+    const { data: s } = await supabase.from("cron_secreto").select("secreto").eq("id", 1).maybeSingle();
+    if (!s?.secreto || peticion.headers.get("x-cron-secreto") !== s.secreto) {
+      return responder({ error: "Inicia sesión en la app" }, 401);
+    }
     const { data: conexiones } = await supabase.from("garmin_conexion").select(COLUMNAS);
     const resultados = [];
     for (const c of conexiones ?? []) resultados.push(await sincronizar(c, true));

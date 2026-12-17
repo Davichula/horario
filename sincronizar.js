@@ -230,7 +230,6 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
           ${aviso}
           <div class="fila-botones">
             <button class="boton-principal" value="entrar">Entrar</button>
-            <button class="boton-secundario" value="crear">Crear cuenta</button>
           </div>
         </form>`;
     }
@@ -239,23 +238,20 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
   cuerpo.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const form = evento.target;
-    const accion = evento.submitter?.value || "entrar";
     const datos = { email: form.email.value.trim(), password: form.clave.value };
     form.querySelectorAll("button").forEach((b) => (b.disabled = true));
     try {
       const sb = await supabase();
-      const { data, error } = accion === "crear"
-        ? await sb.auth.signUp(datos)
-        : await sb.auth.signInWithPassword(datos);
+      // Solo entrar: el registro está cerrado en Supabase (la cuenta se crea
+      // en Authentication → Users → Add user; ver el README)
+      const { error } = await sb.auth.signInWithPassword(datos);
       if (error) throw error;
-      if (!data.session) throw new Error("Revisa tu correo para confirmar la cuenta.");
       await pintar();
       sincronizar();
     } catch (error) {
       console.error(error);
       const mensaje = !navigator.onLine ? "Sin conexión."
         : /invalid login/i.test(error.message) ? "Email o contraseña incorrectos."
-        : /already registered/i.test(error.message) ? "Ya existe esa cuenta: pulsa Entrar."
         : error.message;
       pintar(mensaje);
     }
