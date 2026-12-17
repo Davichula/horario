@@ -72,6 +72,52 @@
 .nutri-cifras.cuatro { grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .nutri-url { word-break: break-all; font-size: .75rem; font-family: ui-monospace, monospace; background: var(--elevado); padding: 10px; border-radius: 10px; margin: 10px 0; user-select: all; }
 .nutri-atajo { display: grid; gap: 4px; }
+/* Test de sudor (nutricion/sudor-ui.js) */
+.sudor { display: grid; gap: 10px; }
+.sudor h2, .sudor .nota { margin: 0; }
+.sudor-ico { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--elevado); color: var(--texto); }
+.sudor-ico .ico { width: 20px; height: 20px; }
+.sudor-resumen { display: grid; gap: 8px; }
+.sudor-dep { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--acento) 9%, transparent); }
+.sudor-dep b { font-variant-numeric: tabular-nums; }
+.sudor-dep small { color: var(--suave); font-size: .8rem; }
+.sudor-dep .sudor-dep-rec { display: block; margin-top: 2px; }
+.sudor-como { font-size: .9rem; }
+.sudor-nuevo { min-height: 44px; }
+.sudor-form { padding: 12px; border-radius: 14px; border: 1px solid var(--linea); }
+.sudor-form h3 { margin: 0; }
+.sudor-form input[type="text"], .sudor-form input[type="date"], .sudor-form select { font-size: 16px; min-height: 44px; }
+.sudor-form .boton-principal, .sudor-form .boton-secundario { min-height: 44px; }
+.sudor-etq { display: block; font-size: .82rem; color: var(--suave); margin-bottom: 5px; }
+#seccion-nutricion .sudor-chips { margin-top: 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); overflow: visible; }
+#seccion-nutricion .sudor-chips.chips-mini button { justify-content: center; padding: 8px 6px; }
+#seccion-nutricion .sudor-chips.chips-mini button { min-height: 44px; }
+.sudor-acts { display: grid; gap: 6px; }
+.sudor-act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 10px; text-align: left; border: 1px solid var(--linea); border-radius: 12px; background: none; color: var(--texto); font: inherit; }
+.sudor-act small { display: block; color: var(--suave); font-size: .8rem; margin-top: 1px; }
+.sudor-act.activo { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.sudor-act.activo .sudor-ico { background: var(--acento); color: var(--sobre-acento); }
+.sudor-previa { min-height: 3.2em; }
+.sudor-cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+.sudor-cifras div { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; background: var(--elevado); }
+.sudor-cifras span { font-size: .74rem; color: var(--suave); }
+.sudor-cifras b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.sudor-cifras small { font-size: .72rem; color: var(--suave); font-weight: 600; }
+.sudor-alto, .sudor-cifras b.sudor-alto, .sudor-mal { color: var(--c-pulso, #e5383b); font-weight: 700; }
+.sudor-mal { margin: 0; font-size: .88rem; }
+.sudor-lista h3 { margin: 6px 0 2px; }
+.sudor-test { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--linea); }
+.sudor-lista h3 + .sudor-test { border-top: 0; }
+.sudor-test-txt { flex: 1; min-width: 0; display: grid; }
+.sudor-test-txt b { font-variant-numeric: tabular-nums; }
+.sudor-test-txt small { color: var(--suave); font-size: .8rem; }
+.sudor-test-txt small span { white-space: nowrap; }
+.sudor-sal { padding: 12px; border-radius: 12px; background: var(--elevado); display: grid; gap: 8px; }
+.sudor-sal p { margin: 0; font-size: .92rem; }
+.sudor-sal p small { color: var(--suave); }
+.sudor-sal .chips { flex-wrap: wrap; }
+#seccion-nutricion .sudor-sal .chips.chips-mini button { min-height: 44px; min-width: 64px; justify-content: center; }
+.sudor-aviso { padding: 10px 12px; border-radius: 12px; border-left: 3px solid var(--c-potencia, #d99a00); background: color-mix(in srgb, var(--c-potencia, #d99a00) 10%, transparent); }
 .nutri-como ol { padding-left: 20px; font-size: .9rem; }
 .nutri-como li { margin-bottom: 8px; }
 

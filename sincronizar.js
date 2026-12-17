@@ -41,6 +41,7 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
     "mi-horario:nutricion-pesos",   // tu peso y % de grasa
     "mi-horario:nutricion-revisiones", // las revisiones semanales que has decidido
     "mi-horario:nutricion-guardadas", // comidas que guardas con nombre ("Mi desayuno")
+    "mi-horario:nutricion-sudor",   // tus tests de sudor y si sudas mucha sal (nutricion/sudor.js)
   ];
   const CLAVE_SELLOS = "mi-horario:sync-sellos"; // cuándo cambió cada cosa en ESTE dispositivo
   const CLAVE_ULTIMA = "mi-horario:sync-ultima"; // última sincronización que salió bien

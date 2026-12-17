@@ -14,6 +14,7 @@ import { anillo } from "../entreno/graficas.js";
 import * as off from "./openfoodfacts.js";
 import * as B from "./buscador.js";
 import * as hoyE from "../entreno/hoy.js";
+import * as sudor from "./sudor-ui.js"; // tarjeta "Test de sudor" (Progreso)
 
 const COMIDAS = ["Desayuno", "Comida", "Merienda", "Cena"];
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -39,6 +40,7 @@ export function iniciar(elemento) {
   caja.addEventListener("click", alTocar);
   caja.addEventListener("input", alEscribir);
   caja.addEventListener("submit", alEnviar);
+  sudor.activar(caja, pintar); // la tarjeta del test de sudor escucha sus propios botones
   // Las cabeceras de las comidas se pueden abrir también con el teclado
   caja.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches('[role="button"][data-acc]')) { e.preventDefault(); alTocar(e); } });
   window.addEventListener("storage", (e) => { if (e.key?.startsWith("mi-horario:nutricion") && !est.anadiendo) pintar(); });
@@ -646,13 +648,13 @@ function htmlProgreso() {
       <label>Peso (kg)<input name="kg" type="number" inputmode="decimal" step="any" min="30" max="250" required placeholder="${ult?.kg ?? ""}"></label>
       <label>% grasa (opcional)<input name="grasa" type="number" inputmode="decimal" step="any" min="2" max="60" placeholder="${ult?.grasa ?? ""}"></label>
     </div><button class="boton-principal" type="submit">Guardar</button></form>`;
-  if (!dias.length) return `${htmlRevision()}<section class="tarjeta-entreno"><h2>Tu peso</h2><p class="nota">Pésate por la mañana en ayunas y anótalo aquí. Con unas semanas de datos calculo tu gasto real y ajusto tu objetivo.</p></section>${form}${htmlAtajo()}`;
+  if (!dias.length) return `${htmlRevision()}<section class="tarjeta-entreno"><h2>Tu peso</h2><p class="nota">Pésate por la mañana en ayunas y anótalo aquí. Con unas semanas de datos calculo tu gasto real y ajusto tu objetivo.</p></section>${form}${sudor.htmlSudor()}${htmlAtajo()}`;
   return `${htmlRevision()}<section class="tarjeta-entreno"><h2>Peso · media de 7 días</h2>
     <div class="nutri-peso-cab"><div><b class="nutri-grande">${media ? n1(media) : "—"}</b> <span>kg</span></div>
     <div class="nutri-ritmo"><span>Ritmo semanal</span><b>${ritmo == null ? "—" : (ritmo > 0 ? "+" : "") + n1(ritmo) + " kg"}</b></div></div>
     ${graficaPeso(pesos)}
     ${ult?.grasa ? `<p class="nota">Última grasa corporal: ${ult.grasa} %</p>` : ""}</section>${form}
-    <section class="tarjeta-entreno"><h2>Últimas medidas</h2>${dias.slice(-8).reverse().map((f) => `<div class="nutri-medida"><span>${new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}</span><span>${pesos[f].kg ? n1(pesos[f].kg) + " kg" : ""}${pesos[f].grasa ? " · " + n1(pesos[f].grasa) + " % grasa" : ""}${pesos[f].magra ? " · " + n1(pesos[f].magra) + " kg magra" : ""}<button type="button" class="nutri-quitar" data-acc="borrar-peso" data-v="${f}" aria-label="Borrar medida">✕</button></span></div>`).join("")}</section>${htmlAtajo()}`;
+    <section class="tarjeta-entreno"><h2>Últimas medidas</h2>${dias.slice(-8).reverse().map((f) => `<div class="nutri-medida"><span>${new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}</span><span>${pesos[f].kg ? n1(pesos[f].kg) + " kg" : ""}${pesos[f].grasa ? " · " + n1(pesos[f].grasa) + " % grasa" : ""}${pesos[f].magra ? " · " + n1(pesos[f].magra) + " kg magra" : ""}<button type="button" class="nutri-quitar" data-acc="borrar-peso" data-v="${f}" aria-label="Borrar medida">✕</button></span></div>`).join("")}</section>${sudor.htmlSudor()}${htmlAtajo()}`;
 }
 // Puntos de cada día + línea de la media de 7 días (últimas 8 semanas)
 function graficaPeso(pesos) {
