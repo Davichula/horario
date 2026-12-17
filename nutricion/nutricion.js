@@ -15,6 +15,7 @@ import * as off from "./openfoodfacts.js";
 import * as B from "./buscador.js";
 import * as hoyE from "../entreno/hoy.js";
 import * as sudor from "./sudor-ui.js"; // tarjeta "Test de sudor" (Progreso)
+import { htmlEnergia } from "./energia-ui.js";
 
 const COMIDAS = ["Desayuno", "Comida", "Merienda", "Cena"];
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -367,7 +368,8 @@ function htmlSemana() {
       <div class="nutri-reparto"><i style="width:${kP / kt * 100}%;background:var(--nutri-prot)"></i><i style="width:${kC / kt * 100}%;background:var(--nutri-carb)"></i><i style="width:${kG / kt * 100}%;background:var(--nutri-grasa)"></i></div>
       <div class="nutri-reparto-leyenda"><span style="color:var(--nutri-prot-t)">Proteína ${Math.round(kP / kt * 100)} %</span><span style="color:var(--nutri-carb-t)">Carbos ${Math.round(kC / kt * 100)} %</span><span style="color:var(--nutri-grasa-t)">Grasa ${Math.round(kG / kt * 100)} %</span></div>
       <p class="nota">La línea de puntos es tu objetivo de un día sin entreno. Toca una barra para abrir ese día.</p></section>`
-    : `<section class="tarjeta-entreno"><p class="nota">Esta semana aún no hay comidas anotadas.</p></section>`}`;
+    : `<section class="tarjeta-entreno"><p class="nota">Esta semana aún no hay comidas anotadas.</p></section>`}
+    ${htmlEnergia(lun)}`;
 }
 
 // Barra de un macro: ✓ cuando llegas (95 %+) y en rojo si te pasas más de un 10 %

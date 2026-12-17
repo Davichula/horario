@@ -20,6 +20,7 @@ const ESENCIALES = [
   "entreno/entreno.js", "entreno/entreno.css", "entreno/fit.js", "entreno/almacen.js", "entreno/graficas.js", "entreno/garmin.js",
   "entreno/analisis.js", "entreno/panel.js", "entreno/series.js", "entreno/salud.js", "entreno/entrenos.js", "entreno/hoy.js", "hoy-linea.js", "semana.js",
   "nutricion/nutricion.js", "nutricion/nutricion.css", "nutricion/datos.js", "nutricion/alimentos.js", "nutricion/openfoodfacts.js", "nutricion/buscador.js",
+  "nutricion/energia.js", "nutricion/energia-ui.js",
   "calendario.ics", "manifest.json", "icono.svg", "icono-180.png", "icono-512.png",
 ];
 

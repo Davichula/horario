@@ -27,6 +27,7 @@ import * as salud from "./salud.js";
 import { listar as listarPlanes, resumenPlan } from "./entrenos.js";
 import * as D from "../nutricion/datos.js";
 import { ALIMENTOS, unidadesDe } from "../nutricion/alimentos.js";
+import { energiaDisponible } from "../nutricion/energia.js";
 
 // ---------------------------------------------------------------------
 // Tus respuestas de la mañana: { "2026-11-24": { sueno: 2, piernas: 1, ... } }
@@ -345,6 +346,16 @@ export function semaforo(f = D.hoy()) {
     add({ id: "comida", nombre: "Comida de ayer", color, valor: `${n0(pct * 100)} % del objetivo`,
       sub: pct < 0.8 ? `${n0(objAyer.kcal - comido.kcal)} kcal de menos` : entrenoAyer && pctC < 0.7 ? "carbos algo cortos" : pct > 1.15 ? "algo por encima" : "bien",
       motivo: pct < 0.8 ? `ayer comiste ${n0(objAyer.kcal - comido.kcal)} kcal menos de lo previsto` : "ayer te quedaste corto de carbos" });
+  }
+
+  // 2b. Energía disponible: lo que comes menos lo que gastas entrenando, por kg
+  //     de masa magra (media de los 7 días hasta ayer; ver nutricion/energia.js)
+  const ea = energiaDisponible(D.sumarDias(f, -1));
+  if (ea.suficiente) {
+    const m = ea.media;
+    add({ id: "energia", nombre: "Energía disponible", color: m < 30 ? "ambar2" : m < 35 && ea.peso?.bajaRapida ? "ambar" : "verde",
+      valor: `${n0(m)} kcal/kg magra`, sub: "media 7 días",
+      motivo: m < 30 ? "llevas días comiendo poco para lo que entrenas" : "comes justo y estás bajando peso deprisa" });
   }
 
   // 3. Lo que sabe el reloj (solo si duermes con él)
