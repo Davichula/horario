@@ -28,6 +28,7 @@ import { listar as listarPlanes, resumenPlan } from "./entrenos.js";
 import * as D from "../nutricion/datos.js";
 import { ALIMENTOS, unidadesDe } from "../nutricion/alimentos.js";
 import { energiaDisponible } from "../nutricion/energia.js";
+import { recomendacionBebida } from "../nutricion/sudor.js";
 
 // ---------------------------------------------------------------------
 // Tus respuestas de la mañana: { "2026-11-24": { sueno: 2, piernas: 1, ... } }
@@ -276,10 +277,14 @@ export function planDelDia(f = D.hoy()) {
       if (comb.teoria > comb.gHora) texto += ` Lo ideal serían ${comb.teoria} g/h: como en tus últimas sesiones largas tomaste ${comb.mejor ?? "menos"} g/h, sube poco a poco (el estómago también se entrena).`;
     }
     if (prin.deporte === "nadar") texto += " Deja una botella en el borde y bebe en las pausas.";
-    res.pasos.push({ clase: "durante", hora: `${inicio != null ? hhmm(inicio) + " · " : ""}${prin.nombre}`, titulo, texto, ejemplos: [], combustible: comb.items.length ? comb : null });
+    // Cuánto beber y cuánta sal (con tus tests de sudor si los hay: nutricion/sudor.js)
+    const bebida = recomendacionBebida(prin.deporte, durMin / 60);
+    res.pasos.push({ clase: "durante", hora: `${inicio != null ? hhmm(inicio) + " · " : ""}${prin.nombre}`, titulo, texto, ejemplos: [], combustible: comb.items.length ? comb : null, bebida });
+    res.bebida = bebida;
     res.pasos.push({
       clase: "despues", hora: inicio != null ? `${hhmm(inicio + durMin + 15)} · en la hora siguiente` : "En la hora siguiente",
-      titulo: "Proteína + carbos para recuperar", texto: `~${protDespues} g de proteína y ~${carbosDespues} g de carbos`,
+      titulo: "Proteína + carbos para recuperar", texto: `~${protDespues} g de proteína y ~${carbosDespues} g de carbos`
+        + (res.bebida?.tasa ? `. Y bebe ≈ ${(Math.max(0.2, (res.bebida.tasa - res.bebida.mlHora / 1000) * (durMin / 60)) * res.bebida.despuesPorKg).toLocaleString("es-ES", { maximumFractionDigits: 1 })} L en las horas siguientes, con algo de sal` : ""),
       ejemplos: mezclar(tuyosDespues(protDespues), GENERICOS.despues),
     });
   } else {

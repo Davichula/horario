@@ -240,7 +240,7 @@ function htmlPlanDia(f) {
   const linea = pl.pasos.length ? `<div class="plan-linea">${pl.pasos.map((x) => `<div class="plan-paso ${x.clase}">
       <div class="plan-h">${esc(x.hora)}</div><b>${esc(x.titulo)}</b><p>${esc(x.texto)}</p>
       ${x.ejemplos.length ? `<div class="plan-ej">${x.ejemplos.map(chip).join("")}</div>` : ""}
-      ${x.combustible ? htmlCombustible(x.combustible) : ""}${x.registro ? htmlRegistro(x.registro) : ""}</div>`).join("")}</div>
+      ${x.combustible ? htmlCombustible(x.combustible) : ""}${x.bebida ? `<p class="plan-bebida">💧 ${esc(x.bebida.texto)}${x.bebida.fuente === "estimación" ? ' <small>(estimado: haz un test de sudor en Progreso para afinarlo)</small>' : ""}</p>` : ""}${x.registro ? htmlRegistro(x.registro) : ""}</div>`).join("")}</div>
       ${pl.pasos.some((x) => x.ejemplos.some((e) => e.tuyo)) ? `<p class="nota">Los ejemplos en verde salen de lo que sueles comer.</p>` : ""}`
     : `<ul class="plan-consejos">${pl.consejos.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`;
   // Sin entreno (o ya hecho): una línea que se despliega, para que no tape tus comidas
