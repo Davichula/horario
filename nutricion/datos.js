@@ -41,6 +41,12 @@ export function anadir(f, entrada) {
   (d[f] ||= []).push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...entrada });
   escribir(K.diario, d);
 }
+// Pone un día entero tal cual (para "Deshacer")
+export function ponerDia(f, entradas) {
+  const d = diario();
+  if (entradas.length) d[f] = entradas; else delete d[f];
+  escribir(K.diario, d);
+}
 export function quitar(f, id) {
   const d = diario();
   d[f] = (d[f] || []).filter((e) => e.id !== id);
@@ -90,6 +96,8 @@ export function guardarPeso(f, datos) {
   escribir(K.pesos, p);
 }
 export function borrarPeso(f) { const p = pesos(); delete p[f]; escribir(K.pesos, p); }
+// Vuelve a poner una medida tal cual estaba (para "Deshacer")
+export function ponerPeso(f, datos) { const p = pesos(); if (datos) p[f] = datos; else delete p[f]; escribir(K.pesos, p); }
 
 // ----- Fechas (siempre la hora de TU móvil, no UTC) -----
 const dos = (n) => String(n).padStart(2, "0");

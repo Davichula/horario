@@ -141,15 +141,16 @@ function htmlHoy() {
     const k = l.reduce((x, e) => x + e.kcal, 0);
     const pr = l.reduce((x, e) => x + (e.p || 0), 0);
     const cb = l.reduce((x, e) => x + (e.c || 0), 0);
+    const gr = l.reduce((x, e) => x + (e.g || 0), 0);
     const buena = c !== "Merienda" && pr >= 30;
     const abierta = l.length > 0 && est.abiertas.has(c);
     const cab = l.length
       ? `data-acc="plegar" data-v="${c}" role="button" tabindex="0" aria-expanded="${abierta}" aria-label="${c}: ${abierta ? "plegar" : "ver alimentos"}"`
       : `data-acc="anadir" data-v="${c}" role="button" tabindex="0" aria-label="Añadir a ${c}"`;
     const sub = l.length
-      ? `<span class="nm-p">P ${n0(pr)} g</span> · <span class="nm-c">C ${n0(cb)} g</span>${buena ? ' <em class="nutri-ok" title="30 g o más de proteína">✓ 30+</em>' : ""}`
+      ? `<span class="nm-p">P ${n0(pr)}</span> · <span class="nm-c">C ${n0(cb)}</span> · <span class="nm-g">G ${n0(gr)} g</span>`
       : "Sin anotar";
-    return `<div class="nutri-comida${abierta ? " abierta" : ""}"><div class="nutri-comida-cab" ${cab}><div class="nutri-comida-tit">${ICONO_COMIDA[c]}<div><b>${c}</b>${l.length ? FLECHA : ""}
+    return `<div class="nutri-comida${abierta ? " abierta" : ""}"><div class="nutri-comida-cab" ${cab}><div class="nutri-comida-tit">${ICONO_COMIDA[c]}<div><b>${c}</b>${buena ? '<em class="nutri-ok" title="30 g o más de proteína">✓ 30+</em>' : ""}${l.length ? FLECHA : ""}
       <div class="nutri-comida-sub">${sub}</div></div></div>
       <div class="nutri-comida-der">${l.length ? `<span><b>${n0(k)}</b><small>kcal</small></span>` : ""}<button type="button" class="nutri-mas" data-acc="anadir" data-v="${c}" aria-label="Añadir a ${c}">+</button></div></div>
       ${abierta ? `<div class="nutri-items">${l.map((e) => `<button type="button" class="nutri-item" data-acc="editar" data-v="${e.id}" aria-label="Cambiar ${esc(e.nombre)}">
@@ -160,8 +161,11 @@ function htmlHoy() {
         : `<button type="button" class="nutri-guardar-btn" data-acc="guardar-comida" data-v="${c}">☆ Guardar como comida habitual</button>`}</div>` : ""}</div>`;
   }).join("");
   const ayer = D.dia(D.sumarDias(est.fecha, -1)).length;
-  return `${nav}${est.fecha >= D.hoy() ? htmlPlanDia(est.fecha) : ""}${resumen}<section class="tarjeta-entreno nutri-comidas">${comidas}
-    ${ayer && !entradas.length ? `<button type="button" class="boton-secundario" data-acc="copiar">Copiar las comidas de ayer</button>` : ""}</section>`;
+  // El plan va ARRIBA si hoy toca entrenar (importa qué comer antes) y ABAJO, plegado, si no
+  const plan = est.fecha >= D.hoy() ? htmlPlanDia(est.fecha) : "";
+  const planArriba = plan.startsWith("<section");
+  return `${nav}${planArriba ? plan : ""}${resumen}<section class="tarjeta-entreno nutri-comidas">${comidas}
+    ${ayer && !entradas.length ? `<button type="button" class="boton-secundario" data-acc="copiar">Copiar las comidas de ayer</button>` : ""}</section>${planArriba ? "" : plan}`;
 }
 const FLECHA = `<svg class="nutri-flecha" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 // "3 huevos · 180 g" (o solo "180 g" si lo anotaste en gramos)
@@ -194,6 +198,8 @@ function htmlPlanDia(f) {
       ${x.ejemplos.length ? `<div class="plan-ej">${x.ejemplos.map(chip).join("")}</div>` : ""}</div>`).join("")}</div>
       ${pl.pasos.some((x) => x.ejemplos.some((e) => e.tuyo)) ? `<p class="nota">Los ejemplos en verde salen de lo que sueles comer.</p>` : ""}`
     : `<ul class="plan-consejos">${pl.consejos.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`;
+  // Sin entreno (o ya hecho): una línea que se despliega, para que no tape tus comidas
+  if (!prin || prin.hecho) return `<details class="tarjeta-entreno plan-dia"><summary><span>Plan de ${fechaT} <small>· ${tipo.nombre.toLowerCase()} · ${n0(pl.obj.carbos)} g carbos</small></span></summary>${cab}${resumenObj}${linea}</details>`;
   return `<section class="tarjeta-entreno plan-dia"><h2>Plan de ${fechaT}</h2>${cab}${resumenObj}${linea}</section>`;
 }
 // ----- Iconos de cada comida (dibujos de línea con un tono suave) -----
@@ -252,7 +258,7 @@ function resumenDia(f, p = D.perfil()) {
 const diaCorto = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "narrow" }).toUpperCase();
 function anilloMini(pct, color) {
   const r = 11, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, pct));
-  return `<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="${r}" fill="none" stroke="var(--elevado)" stroke-width="4"/>
+  return `<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="${r}" fill="none" stroke="var(--nutri-pista)" stroke-width="4"/>
     ${v > 0 ? `<circle cx="15" cy="15" r="${r}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - v)).toFixed(1)}" transform="rotate(-90 15 15)"/>` : ""}</svg>`;
 }
 function franjaSemana() {
@@ -260,8 +266,8 @@ function franjaSemana() {
   const dias = Array.from({ length: 7 }, (_, i) => D.sumarDias(lun, i));
   const rango = `${new Date(dias[0] + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" })} – ${new Date(dias[6] + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" })}`;
   const titulo = est.fecha === hoy ? "Hoy" : new Date(est.fecha + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
-  return `<div class="nutri-fecha"><button type="button" data-acc="semana" data-v="-7" aria-label="Semana anterior">‹</button><b>${titulo}</b>
-      <button type="button" data-acc="semana" data-v="7" aria-label="Semana siguiente" ${lunesDe(hoy) === lun ? "disabled" : ""}>›</button></div>
+  return `<div class="nutri-fecha"><button type="button" data-acc="dia" data-v="-1" aria-label="Día anterior">‹</button><b>${titulo}</b>
+      <button type="button" data-acc="dia" data-v="1" aria-label="Día siguiente" ${est.fecha >= hoy ? "disabled" : ""}>›</button></div>
     <div class="nutri-franja" role="group" aria-label="Días de la semana ${rango}">${dias.map((f) => {
       const r = resumenDia(f, p);
       const color = r.pct > 1.05 ? "var(--nutri-carb)" : "var(--acento)";
@@ -292,20 +298,23 @@ function htmlSemana() {
           return `<button type="button" class="nutri-barra-dia" data-acc="ir-dia-hoy" data-v="${r.f}" aria-label="${r.f}: ${n0(r.t.kcal)} kcal"><i style="height:${r.anotado ? Math.max(4, r.t.kcal / tope * 100) : 3}%;background:${col}"></i></button>`;
         }).join("")}</div>
       <div class="nutri-barras-eje">${res.map((r) => `<span class="${r.f === hoy ? "hoy" : ""}">${diaCorto(r.f)}</span>`).join("")}</div></section>
-    <div class="cifras nutri-cifras"><div><span>Calorías media</span><b>${con.length ? n0(media("kcal")) : "—"}</b></div>
-      <div><span style="color:var(--nutri-prot)">Proteína</span><b>${con.length ? n0(media("p")) + " g" : "—"}</b>${pk ? `<small>${n1(pk)} g/kg</small>` : ""}</div>
-      <div><span>Días anotados</span><b>${con.length}/7</b></div></div>
+    <section class="tarjeta-entreno"><div class="cifras nutri-cifras"><div><span>Calorías media</span><b>${con.length ? n0(media("kcal")) : "—"}</b></div>
+      <div><span style="color:var(--nutri-prot-t)">Proteína</span><b>${con.length ? n0(media("p")) + " g" : "—"}</b>${pk ? `<small>${n1(pk)} g/kg</small>` : ""}</div>
+      <div><span>Días anotados</span><b>${con.length}/7</b></div></div></section>
     ${con.length ? `<section class="tarjeta-entreno"><h2>Reparto de las calorías (media)</h2>
       <div class="nutri-reparto"><i style="width:${kP / kt * 100}%;background:var(--nutri-prot)"></i><i style="width:${kC / kt * 100}%;background:var(--nutri-carb)"></i><i style="width:${kG / kt * 100}%;background:var(--nutri-grasa)"></i></div>
-      <div class="nutri-reparto-leyenda"><span style="color:var(--nutri-prot)">Proteína ${Math.round(kP / kt * 100)} %</span><span style="color:var(--nutri-carb)">Carbos ${Math.round(kC / kt * 100)} %</span><span style="color:var(--nutri-grasa)">Grasa ${Math.round(kG / kt * 100)} %</span></div>
+      <div class="nutri-reparto-leyenda"><span style="color:var(--nutri-prot-t)">Proteína ${Math.round(kP / kt * 100)} %</span><span style="color:var(--nutri-carb-t)">Carbos ${Math.round(kC / kt * 100)} %</span><span style="color:var(--nutri-grasa-t)">Grasa ${Math.round(kG / kt * 100)} %</span></div>
       <p class="nota">La línea de puntos es tu objetivo de un día sin entreno. Toca una barra para abrir ese día.</p></section>`
     : `<section class="tarjeta-entreno"><p class="nota">Esta semana aún no hay comidas anotadas.</p></section>`}`;
 }
 
+// Barra de un macro: ✓ cuando llegas (95 %+) y en rojo si te pasas más de un 10 %
 function macro(nombre, v, obj, color) {
-  const pct = Math.min(100, obj ? (v / obj) * 100 : 0);
-  return `<div class="nutri-macro"><div><span>${nombre}</span><span><b>${n0(v)}</b> / ${n0(obj)} g</span></div>
-    <div class="nutri-barra"><i style="width:${pct}%;background:${color}"></i></div></div>`;
+  const pct = obj ? (v / obj) * 100 : 0;
+  const estado = pct > 110 ? "pasado" : pct >= 95 ? "ok" : "";
+  const detalle = estado === "pasado" ? ` <small>· +${n0(v - obj)}</small>` : !estado && obj ? ` <small>· faltan ${n0(obj - v)}</small>` : "";
+  return `<div class="nutri-macro ${estado}"><div><span>${nombre}${estado === "ok" ? " ✓" : ""}</span><span><b>${n0(v)}</b> / ${n0(obj)} g${detalle}</span></div>
+    <div class="nutri-barra"><i style="width:${Math.min(100, pct)}%;background:${estado === "pasado" ? "var(--c-pulso)" : color}"></i></div></div>`;
 }
 
 // ----- AÑADIR (buscador) -----
@@ -379,11 +388,14 @@ function htmlResultados() {
   est.vistos = new Map(); // lo que hay en pantalla, para encontrarlo al tocarlo
   const ver = (a) => { const k = "r" + est.vistos.size; est.vistos.set(k, a); return k; };
   // Fila de resultado: emoji, nombre, una ración típica con sus kcal y los macros por 100 g
+  // Lo grande son las kcal de UNA ración (lo que vas a comer), y el "+" la añade de un toque
   const fila = (a) => {
-    const us = unidadesDe(a), u = us[0], base = us.at(-1).s;
-    const rac = u.gramos ? `100 ${base}` : `1 ${esc(u.s)} · ${n0(a.kcal * u.g / 100)} kcal`;
-    return `<button type="button" class="nutri-res nutri-res-ico" data-acc="elegir" data-v="${ver(a)}"><span class="nutri-emo" aria-hidden="true">${emojiDe(a.nombre)}</span>
-        <span class="nutri-rec-txt">${esc(a.nombre)}${a.origen === "propio" ? ' <em class="etq">tuyo</em>' : ""}${a.origen === "off" ? ' <em class="etq etq-off">súper</em>' : ""}<small>${rac} · P ${n1(a.p)} · C ${n1(a.c)} · G ${n1(a.g)}</small></span><b>${n0(a.kcal)}<small>/100 ${base}</small></b></button>`;
+    const us = unidadesDe(a), u = us[0], base = us.at(-1).s, k = ver(a);
+    const kcalRac = u.gramos ? a.kcal : a.kcal * u.g / 100;
+    const rac = u.gramos ? `100 ${base}` : `1 ${esc(u.s)}`;
+    return `<div class="nutri-rec"><button type="button" class="nutri-res nutri-res-ico" data-acc="elegir" data-v="${k}"><span class="nutri-emo" aria-hidden="true">${emojiDe(a.nombre)}</span>
+        <span class="nutri-rec-txt">${esc(a.nombre)}${a.origen === "propio" ? ' <em class="etq">tuyo</em>' : ""}${a.origen === "off" ? ' <em class="etq etq-off">súper</em>' : ""}<small>${n0(a.kcal)} kcal/100 ${base} · P ${n1(a.p)} · C ${n1(a.c)} · G ${n1(a.g)}</small></span><b>${n0(kcalRac)}<small>kcal · ${rac}</small></b></button>
+      <button type="button" class="nutri-mas" data-acc="res-anadir" data-v="${k}" aria-label="Añadir ${rac} de ${esc(a.nombre)}">+</button></div>`;
   };
   // Reciente: enseña lo que pusiste la última vez y un "+" para añadirlo igual de un toque
   const filaRec = ({ a, e }) => { const k = ver(a); return `<div class="nutri-rec">
@@ -433,10 +445,29 @@ function entradaDe(a, e) {
   return { comida: est.anadiendo, nombre: a.nombre, cant: e.cant, ud: e.ud || null, udPl: e.udPl || null, udN: e.udN || null, udG: e.udG || null,
     ...D.porciones(a, e.cant), base: { id: a.id, nombre: a.nombre, kcal: a.kcal, p: a.p, c: a.c, g: a.g, az: a.az, fi: a.fi, racion: a.racion, unidad: a.unidad, origen: a.origen, codigo: a.codigo } };
 }
-// Vuelve a Hoy con la comida desplegada
-function volverAHoy() {
-  est.abiertas.add(est.anadiendo);
-  detenerCamara(); est.anadiendo = null; est.editando = null; est.elegido = null; est.escaner = false; est.offRes = null; pintar(); scrollTo(0, 0);
+// ----- Aviso de abajo, con "Deshacer" -----
+// Sale 5 segundos después de añadir, quitar o guardar algo, para que sepas que
+// se ha hecho y puedas darle la vuelta si te equivocaste de un toque.
+let relojAviso = null;
+function aviso(texto, deshacer) {
+  document.querySelector(".nutri-toast")?.remove(); clearTimeout(relojAviso);
+  const el = document.createElement("div");
+  el.className = "nutri-toast"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>${esc(texto)}</span>${deshacer ? `<button type="button">Deshacer</button>` : ""}`;
+  el.querySelector("button")?.addEventListener("click", () => { deshacer(); el.remove(); pintar(); aviso("Deshecho"); });
+  document.body.append(el);
+  relojAviso = setTimeout(() => el.remove(), deshacer ? 5000 : 2500);
+}
+// Guarda cómo estaba un día para poder deshacer lo que viene ahora
+function copiaDia(f = est.fecha) { const antes = structuredClone(D.dia(f)); return () => D.ponerDia(f, antes); }
+// Vuelve a Hoy con la comida desplegada y la enseña (en vez de saltar arriba del todo)
+function volverAHoy(texto, deshacer) {
+  const c = est.anadiendo;
+  est.abiertas.add(c);
+  detenerCamara(); est.anadiendo = null; est.editando = null; est.elegido = null; est.escaner = false; est.offRes = null; pintar();
+  const el = caja.querySelector(`.nutri-comida-cab[data-v="${c}"]`)?.closest(".nutri-comida");
+  if (el) { el.classList.add("recien"); el.scrollIntoView({ block: "center" }); } else scrollTo(0, 0);
+  if (texto) aviso(texto, deshacer);
 }
 // ----- Cantidad del alimento elegido -----
 const gramosElegidos = () => (Number(est.n) || 0) * (est.uds[est.ud]?.g || 1);
@@ -559,7 +590,7 @@ function htmlProgreso() {
     <div class="nutri-ritmo"><span>Ritmo semanal</span><b>${ritmo == null ? "—" : (ritmo > 0 ? "+" : "") + n1(ritmo) + " kg"}</b></div></div>
     ${graficaPeso(pesos)}
     ${ult?.grasa ? `<p class="nota">Última grasa corporal: ${ult.grasa} %</p>` : ""}</section>${form}
-    <section class="tarjeta-entreno"><h2>Últimas medidas</h2>${dias.slice(-8).reverse().map((f) => `<div class="nutri-item"><span>${new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}</span><span>${pesos[f].kg ? n1(pesos[f].kg) + " kg" : ""}${pesos[f].grasa ? " · " + n1(pesos[f].grasa) + " % grasa" : ""}${pesos[f].magra ? " · " + n1(pesos[f].magra) + " kg magra" : ""}<button type="button" class="nutri-quitar" data-acc="borrar-peso" data-v="${f}" aria-label="Borrar medida">✕</button></span></div>`).join("")}</section>${htmlAtajo()}`;
+    <section class="tarjeta-entreno"><h2>Últimas medidas</h2>${dias.slice(-8).reverse().map((f) => `<div class="nutri-medida"><span>${new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}</span><span>${pesos[f].kg ? n1(pesos[f].kg) + " kg" : ""}${pesos[f].grasa ? " · " + n1(pesos[f].grasa) + " % grasa" : ""}${pesos[f].magra ? " · " + n1(pesos[f].magra) + " kg magra" : ""}<button type="button" class="nutri-quitar" data-acc="borrar-peso" data-v="${f}" aria-label="Borrar medida">✕</button></span></div>`).join("")}</section>${htmlAtajo()}`;
 }
 // Puntos de cada día + línea de la media de 7 días (últimas 8 semanas)
 function graficaPeso(pesos) {
@@ -622,8 +653,8 @@ function alTocar(e) {
   if (!b) return;
   const v = b.dataset.v;
   switch (b.dataset.acc) {
-    case "sub": detenerCamara(); est.escaner = false; est.sub = v; est.anadiendo = null; pintar(); scrollTo(0, 0); break;
-    case "dia": est.fecha = D.sumarDias(est.fecha, Number(v)); pintar(); break;
+    case "sub": document.querySelector(".nutri-toast")?.remove(); detenerCamara(); est.escaner = false; est.sub = v; est.anadiendo = null; pintar(); scrollTo(0, 0); break;
+    case "dia": { const n = D.sumarDias(est.fecha, Number(v)); est.fecha = n > D.hoy() ? D.hoy() : n; pintar(); break; }
     case "semana": { const n = D.sumarDias(est.fecha, Number(v)); est.fecha = n > D.hoy() ? D.hoy() : n; pintar(); break; }
     case "ir-dia": est.fecha = v; pintar(); break;
     case "ir-dia-hoy": est.fecha = v; est.sub = "hoy"; pintar(); scrollTo(0, 0); break;
@@ -633,7 +664,7 @@ function alTocar(e) {
     case "escaner-cerrar": detenerCamara(); est.escaner = false; pintar(); break;
     case "codigo-buscar": detenerCamara(); buscarCodigo(est.codigoManual); break;
     case "off-buscar": buscarEnOff(); break;
-    case "quitar": D.quitar(est.fecha, v); pintar(); break;
+    case "quitar": { const deshacer = copiaDia(); D.quitar(est.fecha, v); pintar(); aviso("Quitado", deshacer); break; }
     case "plegar": est.abiertas.has(v) ? est.abiertas.delete(v) : est.abiertas.add(v); pintar(); break;
     case "editar": {
       const e = D.dia(est.fecha).find((x) => x.id === v);
@@ -659,8 +690,12 @@ function alTocar(e) {
       else est.n = sube ? (n < 1 ? n + 0.5 : Math.floor(n) + 1) : n <= 1 ? 0.5 : Math.ceil(n) - 1;
       pintar(); break;
     }
-    case "quitar-editando": D.quitar(est.fecha, est.editando); est.editando = null; est.anadiendo = null; est.elegido = null; pintar(); break;
-    case "copiar": D.copiarDia(D.sumarDias(est.fecha, -1), est.fecha); pintar(); break;
+    case "quitar-editando": {
+      const deshacer = copiaDia(), nombre = est.elegido?.nombre || "";
+      D.quitar(est.fecha, est.editando); est.editando = null; est.anadiendo = null; est.elegido = null; pintar();
+      aviso(`Quitado: ${nombre}`, deshacer); break;
+    }
+    case "copiar": { const deshacer = copiaDia(); D.copiarDia(D.sumarDias(est.fecha, -1), est.fecha); pintar(); aviso("Copiadas las comidas de ayer", deshacer); break; }
     case "elegir": {
       const a = est.vistos?.get(v);
       if (a) { prepararCantidad(a, ultimaVez(a.nombre)); pintar(); scrollTo(0, 0); }
@@ -669,14 +704,29 @@ function alTocar(e) {
     case "rec-anadir": {
       const a = est.vistos?.get(v), e = a && ultimaVez(a.nombre);
       if (!e) break;
-      D.anadir(est.fecha, entradaDe(a, e)); est.abiertas.add(est.anadiendo);
+      const deshacer = copiaDia(), en = entradaDe(a, e);
+      D.anadir(est.fecha, en); est.abiertas.add(est.anadiendo);
       // Se queda en el buscador por si quieres añadir más; el + se marca hecho
       b.textContent = "✓"; b.disabled = true; b.classList.add("hecho");
       caja.querySelector(".nutri-repetir")?.remove(); // ya empezaste esta comida: repetirla entera duplicaría cosas
+      aviso(`Añadido: ${a.nombre} · ${n0(en.kcal)} kcal`, deshacer);
       break;
     }
-    case "repetir": D.copiarDia(v, est.fecha, est.anadiendo); volverAHoy(); break;
-    case "menu-anadir": D.anadirComida(est.fecha, v, est.anadiendo); volverAHoy(); break;
+    // "+" de un resultado de búsqueda: una ración típica (o 100 g), sin pasar por la pantalla de cantidad
+    case "res-anadir": {
+      const a = est.vistos?.get(v);
+      if (!a) break;
+      const u = unidadesDe(a)[0], g = u.gramos ? 100 : u.g;
+      const deshacer = copiaDia(), por = D.porciones(a, g);
+      D.anadir(est.fecha, { comida: est.anadiendo, nombre: a.nombre, cant: g, ...(u.gramos ? {} : { ud: u.s, udPl: u.pl || null, udN: 1, udG: u.g }), ...por,
+        base: { id: a.id, nombre: a.nombre, kcal: a.kcal, p: a.p, c: a.c, g: a.g, az: a.az, fi: a.fi, racion: a.racion, unidad: a.unidad, origen: a.origen, codigo: a.codigo } });
+      est.abiertas.add(est.anadiendo);
+      b.textContent = "✓"; b.disabled = true; b.classList.add("hecho");
+      aviso(`Añadido: ${a.nombre} · ${n0(por.kcal)} kcal`, deshacer);
+      break;
+    }
+    case "repetir": { const deshacer = copiaDia(), c = est.anadiendo; D.copiarDia(v, est.fecha, c); volverAHoy(`${c} repetida`, deshacer); break; }
+    case "menu-anadir": { const deshacer = copiaDia(), m = D.guardadas().find((x) => x.id === v); D.anadirComida(est.fecha, v, est.anadiendo); volverAHoy(`Añadida: ${m?.nombre || "comida guardada"}`, deshacer); break; }
     case "menu-borrar": {
       const m = D.guardadas().find((x) => x.id === v);
       // Pide un segundo toque para no borrarla por error
@@ -692,9 +742,10 @@ function alTocar(e) {
     case "confirmar": {
       const a = est.elegido, cant = datosCantidad();
       if (!(cant.cant > 0)) return;
+      const deshacer = copiaDia(), kcal = D.porciones(a, cant.cant).kcal, texto = `${est.editando ? "Cambiado" : "Añadido"}: ${a.nombre} · ${n0(kcal)} kcal`;
       if (est.editando) D.actualizar(est.fecha, est.editando, { comida: est.anadiendo, ...cant, ...D.porciones(a, cant.cant) });
       else D.anadir(est.fecha, { comida: est.anadiendo, nombre: a.nombre, ...cant, ...D.porciones(a, cant.cant), base: { id: a.id, nombre: a.nombre, kcal: a.kcal, p: a.p, c: a.c, g: a.g, az: a.az, fi: a.fi, racion: a.racion, unidad: a.unidad, origen: a.origen, codigo: a.codigo } });
-      volverAHoy(); break;
+      volverAHoy(texto, deshacer); break;
     }
     case "rev-aplicar": case "rev-mantener": {
       const p = D.perfil(), r = D.calcularRevision(p);
@@ -707,7 +758,7 @@ function alTocar(e) {
     }
     case "atajo-preparar": atajoPreparar(); break;
     case "atajo-copiar": navigator.clipboard?.writeText(est.atajoUrl).then(() => { b.textContent = "¡Copiado!"; }, () => { b.textContent = "No se pudo copiar: mantén pulsado el enlace"; }); break;
-    case "borrar-peso": D.borrarPeso(v); pintar(); break;
+    case "borrar-peso": { const antes = D.pesos()[v]; D.borrarPeso(v); pintar(); aviso("Medida borrada", () => D.ponerPeso(v, antes)); break; }
   }
 }
 function alEscribir(e) {
@@ -739,14 +790,16 @@ function alEnviar(e) {
     D.guardarPerfil({ sexo: d.sexo, edad: num(d.edad), altura: num(d.altura), peso: num(d.peso), grasa: num(d.grasa), factor: num(d.factor), deficit: num(d.deficit) ?? 300 });
     // Si cambias el peso aquí, queda anotado hoy (así no lo pisa una medida antigua)
     if (num(d.peso) && num(d.peso) !== D.perfil().peso || !Object.keys(D.pesos()).length) D.guardarPeso(D.hoy(), { kg: num(d.peso), ...(num(d.grasa) ? { grasa: num(d.grasa) } : {}) });
-    pintar();
+    pintar(); scrollTo({ top: 0, behavior: "smooth" }); aviso("Objetivo recalculado");
   } else if (f.dataset.form === "peso") {
+    const antes = D.pesos()[d.fecha];
     D.guardarPeso(d.fecha, { kg: num(d.kg), ...(num(d.grasa) ? { grasa: num(d.grasa) } : {}) });
-    pintar();
+    pintar(); aviso(`Peso guardado: ${n1(num(d.kg))} kg`, () => D.ponerPeso(d.fecha, antes));
   } else if (f.dataset.form === "guardar-comida") {
     const l = D.dia(est.fecha).filter((x) => x.comida === est.guardando);
-    if (l.length) D.guardarComida(d.nombre.trim() || `Mi ${est.guardando.toLowerCase()}`, l);
-    est.guardando = null; pintar();
+    const nombre = d.nombre.trim() || `Mi ${est.guardando.toLowerCase()}`;
+    if (l.length) D.guardarComida(nombre, l);
+    est.guardando = null; pintar(); aviso(`Guardada «${nombre}»: la tienes al añadir`);
   } else if (f.dataset.form === "crear") {
     const a = D.guardarPropio({ nombre: d.nombre.trim(), kcal: num(d.kcal) || 0, p: num(d.p) || 0, c: num(d.c) || 0, g: num(d.g) || 0, az: num(d.az) || 0, fi: num(d.fi) || 0,
       racion: num(d.racion) > 0 ? num(d.racion) : null, unidad: d.unidad?.trim() || (num(d.racion) > 0 ? "ración" : null) });
