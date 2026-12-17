@@ -61,10 +61,24 @@ grant select, insert, update, delete on table public.garmin_archivos to service_
 --    solo pregunta a Garmin cada 3 minutos)
 create extension if not exists pg_net;
 create extension if not exists pg_cron;
+-- La función solo sincroniza a todos si recibe la clave secreta de la
+-- tabla cron_secreto (la web no puede leerla). Se crea sola la primera vez.
+create table if not exists public.cron_secreto (
+  id int primary key default 1 check (id = 1),
+  secreto text not null default encode(extensions.gen_random_bytes(32), 'hex')
+);
+alter table public.cron_secreto enable row level security;
+revoke all on table public.cron_secreto from anon, authenticated;
+grant select on table public.cron_secreto to service_role;
+insert into public.cron_secreto (id) values (1) on conflict (id) do nothing;
+
 select cron.schedule('traer-garmin', '* * * * *', $$
   select net.http_post(
     url := 'https://hcehbosfskzhfockbdor.supabase.co/functions/v1/garmin',
-    headers := '{"Content-Type": "application/json", "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhjZWhib3Nmc2t6aGZvY2tiZG9yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzODM1NTIsImV4cCI6MjExMDk1OTU1Mn0.bwnh1O8j4UGCDB9hV6JX5zoDJqlFFVpbZksHGaRCt5U"}'::jsonb,
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhjZWhib3Nmc2t6aGZvY2tiZG9yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzODM1NTIsImV4cCI6MjExMDk1OTU1Mn0.bwnh1O8j4UGCDB9hV6JX5zoDJqlFFVpbZksHGaRCt5U',
+      'x-cron-secreto', (select secreto from public.cron_secreto where id = 1)),
     body := '{}'::jsonb,
     timeout_milliseconds := 60000
   );

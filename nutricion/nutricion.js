@@ -14,6 +14,8 @@ import { anillo } from "../entreno/graficas.js";
 import * as off from "./openfoodfacts.js";
 import * as B from "./buscador.js";
 import * as hoyE from "../entreno/hoy.js";
+import * as sudor from "./sudor-ui.js"; // tarjeta "Test de sudor" (Progreso)
+import { htmlEnergia } from "./energia-ui.js";
 
 const COMIDAS = ["Desayuno", "Comida", "Merienda", "Cena"];
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -39,6 +41,7 @@ export function iniciar(elemento) {
   caja.addEventListener("click", alTocar);
   caja.addEventListener("input", alEscribir);
   caja.addEventListener("submit", alEnviar);
+  sudor.activar(caja, pintar); // la tarjeta del test de sudor escucha sus propios botones
   // Las cabeceras de las comidas se pueden abrir también con el teclado
   caja.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches('[role="button"][data-acc]')) { e.preventDefault(); alTocar(e); } });
   window.addEventListener("storage", (e) => { if (e.key?.startsWith("mi-horario:nutricion") && !est.anadiendo) pintar(); });
@@ -49,6 +52,40 @@ export function iniciar(elemento) {
 // Calorías de entreno de ese día: lo que gastaste según Garmin y, si aún no
 // has hecho el entreno planeado de hoy (Entreno → Planes), lo previsto
 const kcalEntreno = (fecha) => hoyE.kcalEntreno(fecha);
+
+// ----- Qué comidas van "cargadas" de carbos -----
+// Los carbos rinden más justo antes de entrenar (llegas con el depósito lleno)
+// y en las horas de después (se recargan más rápido). Como las comidas no
+// tienen hora, usamos una hora típica para cada una.
+const HORA_COMIDA = { Desayuno: 8.5 * 60, Comida: 14.5 * 60, Merienda: 18 * 60, Cena: 21.5 * 60 };
+const PESO_COMIDA = { Desayuno: 1, Comida: 1.3, Merienda: 0.6, Cena: 1.1 }; // qué parte de los carbos suele llevar cada una
+const aMinutos = (h) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+// { Merienda: "antes", Cena: "despues" } según la hora de los entrenos del día.
+// sinHora: hay entreno pero sin hora (no se puede saber qué comidas cargar)
+function momentosCarbos(f) {
+  const e = hoyE.entrenoDelDia(f), m = {};
+  let sinHora = false;
+  for (const x of e.todo) {
+    if (x.intensidad === "suave" && (x.duracion || 0) < 3600) continue; // algo corto y suave no necesita carga
+    const ini = x.hecho ? x.inicio.getHours() * 60 + x.inicio.getMinutes() : x.hora ? aMinutos(x.hora) : null;
+    if (ini == null) { sinHora = true; continue; }
+    const fin = ini + (x.duracion || 3600) / 60;
+    for (const [c, h] of Object.entries(HORA_COMIDA)) {
+      if (h >= fin - 10 && h <= fin + 180) m[c] = "despues";
+      else if (h >= ini - 240 && h <= ini && !m[c]) m[c] = "antes"; // (si coincide con el entreno, la adelantas)
+    }
+  }
+  return { m, sinHora };
+}
+// Reparte los carbos del día entre las comidas (las cargadas llevan más)
+function repartoCarbos(carbos, m) {
+  const w = Object.fromEntries(COMIDAS.map((c) => [c, PESO_COMIDA[c] * (m[c] ? 1.6 : 1)]));
+  const suma = Object.values(w).reduce((a, b) => a + b, 0);
+  return Object.fromEntries(COMIDAS.map((c) => [c, Math.round((carbos * w[c]) / suma / 5) * 5]));
+}
+// El icono de la comida con un ⚡ en la esquina si toca cargar carbos
+const iconoComida = (c, momento) => !momento ? ICONO_COMIDA[c]
+  : ICONO_COMIDA[c].replace('class="nutri-ico"', `class="nutri-ico cargada" title="${momento === "antes" ? "Antes" : "Después"} de entrenar: carbos altos" aria-label="${momento === "antes" ? "Antes" : "Después"} de entrenar: carbos altos"`);
 const todosAlimentos = () => [...D.propios(), ...ALIMENTOS];
 // Lo que has comido, del más nuevo al más viejo: primero lo de ESTA comida
 // (desayuno, comida…) y luego el resto. Cada alimento va una sola vez, con
@@ -108,7 +145,7 @@ function htmlHoy() {
   const entradas = D.dia(est.fecha);
   const t = D.totales(entradas);
   const en = kcalEntreno(est.fecha);
-  const obj = D.objetivoDia(p, en.total);
+  const obj = D.objetivoDia(p, en.total, en);
   const esHoy = est.fecha === D.hoy();
   const nav = franjaSemana();
 
@@ -130,26 +167,29 @@ function htmlHoy() {
       </dl></div>
       ${obj.extra ? `<p class="nota">${en.lista.map((a) => esc(a.nombre) + (a.previsto ? " (previsto)" : "")).join(" + ")}: ${n0(en.total)} kcal${en.lista.some((a) => a.previsto) ? " estimadas" : " según Garmin"} (cuento el ${p.pctEntreno} %).</p>` : ""}
       ${macro("Proteína", t.p, obj.prot, "var(--nutri-prot)")}
-      ${macro("Carbohidratos", t.c, obj.carbos, "var(--nutri-carb)")}
+      ${macro(`Carbohidratos <small>${n1(obj.carbosKg)} g/kg</small>`, t.c, obj.carbos, "var(--nutri-carb)")}
       ${macro("Grasas", t.g, obj.grasa, "var(--nutri-grasa)")}
-      <div class="nutri-chips"><span>Azúcar ${n0(t.az)} g</span><span>Fibra ${n0(t.fi)} / ${n0(14 * obj.kcal / 1000)} g</span></div></section>`;
+      <div class="nutri-chips">${obj.carga ? `<span class="nutri-chip-carga">${obj.carga === "descanso" ? "Descanso" : "Carga " + D.CARGAS[obj.carga].nombre.toLowerCase()} · carbos ${obj.rango[0]}–${obj.rango[1]} g/kg</span>` : ""}<span>Azúcar ${n0(t.az)} g</span><span>Fibra ${n0(t.fi)} / ${n0(14 * obj.kcal / 1000)} g</span></div></section>`;
   }
 
   // Cada comida plegada enseña solo su resumen; al tocarla se despliegan sus alimentos
-  const comidas = COMIDAS.map((c) => {
+  const mom = obj?.carga ? momentosCarbos(est.fecha).m : {};
+  const listaComidas = [...COMIDAS, ...(entradas.some((e) => e.comida === hoyE.COMIDA_ENTRENO) ? [hoyE.COMIDA_ENTRENO] : [])];
+  const comidas = listaComidas.map((c) => {
     const l = entradas.filter((e) => e.comida === c);
     const k = l.reduce((x, e) => x + e.kcal, 0);
     const pr = l.reduce((x, e) => x + (e.p || 0), 0);
     const cb = l.reduce((x, e) => x + (e.c || 0), 0);
-    const buena = c !== "Merienda" && pr >= 30;
+    const gr = l.reduce((x, e) => x + (e.g || 0), 0);
+    const buena = c !== "Merienda" && c !== hoyE.COMIDA_ENTRENO && pr >= 30;
     const abierta = l.length > 0 && est.abiertas.has(c);
     const cab = l.length
       ? `data-acc="plegar" data-v="${c}" role="button" tabindex="0" aria-expanded="${abierta}" aria-label="${c}: ${abierta ? "plegar" : "ver alimentos"}"`
       : `data-acc="anadir" data-v="${c}" role="button" tabindex="0" aria-label="Añadir a ${c}"`;
     const sub = l.length
-      ? `<span class="nm-p">P ${n0(pr)} g</span> · <span class="nm-c">C ${n0(cb)} g</span>${buena ? ' <em class="nutri-ok" title="30 g o más de proteína">✓ 30+</em>' : ""}`
+      ? `<span class="nm-p">P ${n0(pr)}</span> · <span class="nm-c">C ${n0(cb)}</span> · <span class="nm-g">G ${n0(gr)} g</span>`
       : "Sin anotar";
-    return `<div class="nutri-comida${abierta ? " abierta" : ""}"><div class="nutri-comida-cab" ${cab}><div class="nutri-comida-tit">${ICONO_COMIDA[c]}<div><b>${c}</b>${l.length ? FLECHA : ""}
+    return `<div class="nutri-comida${abierta ? " abierta" : ""}"><div class="nutri-comida-cab" ${cab}><div class="nutri-comida-tit">${iconoComida(c, mom[c])}<div><b>${c}</b>${buena ? '<em class="nutri-ok" title="30 g o más de proteína">✓ 30+</em>' : ""}${l.length ? FLECHA : ""}
       <div class="nutri-comida-sub">${sub}</div></div></div>
       <div class="nutri-comida-der">${l.length ? `<span><b>${n0(k)}</b><small>kcal</small></span>` : ""}<button type="button" class="nutri-mas" data-acc="anadir" data-v="${c}" aria-label="Añadir a ${c}">+</button></div></div>
       ${abierta ? `<div class="nutri-items">${l.map((e) => `<button type="button" class="nutri-item" data-acc="editar" data-v="${e.id}" aria-label="Cambiar ${esc(e.nombre)}">
@@ -160,8 +200,11 @@ function htmlHoy() {
         : `<button type="button" class="nutri-guardar-btn" data-acc="guardar-comida" data-v="${c}">☆ Guardar como comida habitual</button>`}</div>` : ""}</div>`;
   }).join("");
   const ayer = D.dia(D.sumarDias(est.fecha, -1)).length;
-  return `${nav}${est.fecha >= D.hoy() ? htmlPlanDia(est.fecha) : ""}${resumen}<section class="tarjeta-entreno nutri-comidas">${comidas}
-    ${ayer && !entradas.length ? `<button type="button" class="boton-secundario" data-acc="copiar">Copiar las comidas de ayer</button>` : ""}</section>`;
+  // El plan va ARRIBA si hoy toca entrenar (importa qué comer antes) y ABAJO, plegado, si no
+  const plan = est.fecha >= D.hoy() ? htmlPlanDia(est.fecha) : "";
+  const planArriba = plan.startsWith("<section");
+  return `${nav}${planArriba ? plan : ""}${resumen}<section class="tarjeta-entreno nutri-comidas">${comidas}
+    ${ayer && !entradas.length ? `<button type="button" class="boton-secundario" data-acc="copiar">Copiar las comidas de ayer</button>` : ""}</section>${planArriba ? "" : plan}`;
 }
 const FLECHA = `<svg class="nutri-flecha" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 // "3 huevos · 180 g" (o solo "180 g" si lo anotaste en gramos)
@@ -187,14 +230,39 @@ function htmlPlanDia(f) {
         <div class="nota">${prin.hecho ? "Hecho" : prin.hora || "Sin hora"} · ${Math.round((prin.duracion || 0) / 60)} min${pl.entreno.todo.length > 1 ? ` · +${pl.entreno.todo.length - 1} más` : ""}</div></div>
         <span class="plan-chip" style="--c:${tipo.color}">${tipo.nombre}</span></div>`
     : `<div class="plan-cab"><div><b>Sin entreno planeado</b><div class="nota">Si planeas uno en Entreno → Planes, lo tengo en cuenta.</div></div><span class="plan-chip" style="--c:${tipo.color}">${tipo.nombre}</span></div>`;
-  const resumenObj = `<p class="plan-obj"><b>${n0(pl.obj.kcal)} kcal</b> · ${n0(pl.obj.carbos)} g de carbos${pl.obj.extra ? ` <small>(+${n0(pl.obj.extra)} por el entreno)</small>` : ""}</p>`;
+  let resumenObj = `<p class="plan-obj"><b>${n0(pl.obj.kcal)} kcal</b> · ${n0(pl.obj.carbos)} g de carbos${pl.obj.carga ? ` (${n1(pl.obj.carbosKg)} g/kg)` : ""}${pl.obj.extra ? ` <small>(+${n0(pl.obj.extra)} por el entreno)</small>` : ""}</p>`;
+  if (pl.obj.carga && pl.tipo !== "descanso") {
+    const { m, sinHora } = momentosCarbos(f), rep = repartoCarbos(pl.obj.carbos, m);
+    resumenObj += `<div class="plan-reparto" aria-label="Carbos por comida">${COMIDAS.map((c) => `<span class="${m[c] ? "cargada" : ""}"><small>${c}${m[c] ? " ⚡" : ""}</small><b>${rep[c]} g</b></span>`).join("")}</div>`;
+    if (!Object.keys(m).length && sinHora) resumenObj += `<p class="nota">Ponle hora al entreno en Entreno → Planes y te digo qué comidas cargar de carbos.</p>`;
+  }
   const chip = (x) => `<span class="${x.tuyo ? "tuyo" : ""}">${x.emoji || emojiDe(x.nombre)} ${esc(x.nombre)}${x.g ? ` ${n0(x.g)} g` : ""}</span>`;
   const linea = pl.pasos.length ? `<div class="plan-linea">${pl.pasos.map((x) => `<div class="plan-paso ${x.clase}">
       <div class="plan-h">${esc(x.hora)}</div><b>${esc(x.titulo)}</b><p>${esc(x.texto)}</p>
-      ${x.ejemplos.length ? `<div class="plan-ej">${x.ejemplos.map(chip).join("")}</div>` : ""}</div>`).join("")}</div>
+      ${x.ejemplos.length ? `<div class="plan-ej">${x.ejemplos.map(chip).join("")}</div>` : ""}
+      ${x.combustible ? htmlCombustible(x.combustible) : ""}${x.bebida ? `<p class="plan-bebida">💧 ${esc(x.bebida.texto)}${x.bebida.fuente === "estimación" ? ' <small>(estimado: haz un test de sudor en Progreso para afinarlo)</small>' : ""}</p>` : ""}${x.registro ? htmlRegistro(x.registro) : ""}</div>`).join("")}</div>
       ${pl.pasos.some((x) => x.ejemplos.some((e) => e.tuyo)) ? `<p class="nota">Los ejemplos en verde salen de lo que sueles comer.</p>` : ""}`
     : `<ul class="plan-consejos">${pl.consejos.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`;
+  // Sin entreno (o ya hecho): una línea que se despliega, para que no tape tus comidas
+  if (!prin || prin.hecho) return `<details class="tarjeta-entreno plan-dia"><summary><span>Plan de ${fechaT} <small>· ${tipo.nombre.toLowerCase()} · ${n0(pl.obj.carbos)} g carbos</small></span></summary>${cab}${resumenObj}${linea}</details>`;
   return `<section class="tarjeta-entreno plan-dia"><h2>Plan de ${fechaT}</h2>${cab}${resumenObj}${linea}</section>`;
+}
+// Lo que llevar para la sesión: "2 botellas de Bebida isotónica · 60 g"
+const udTexto = (it, n) => textoCantidad(n, it.ud);
+// El nombre solo si añade algo ("2 geles" ya dice que es un gel; "2 botellas" no dice de qué)
+const nombreSiHace = (it) => quitarTildes(it.nombre).includes(quitarTildes(it.ud.s)) ? "" : it.nombre;
+function htmlCombustible(c) {
+  return `<ul class="plan-comb">${c.items.map((it) => `<li><span>${emojiDe(it.nombre)} ${esc(udTexto(it, it.n))} <small>${esc(nombreSiHace(it))}</small></span><b>${n0(it.n * it.cUd)} g</b></li>`).join("")}
+    <li class="total"><span>Total</span><b>${n0(c.items.reduce((s2, it) => s2 + it.n * it.cUd, 0))} g</b></li></ul>`;
+}
+// Después de entrenar: ¿qué tomaste? Cada toque apunta una unidad en la comida "Entreno"
+function htmlRegistro(r) {
+  est.combProds = r.productos;
+  const pct = r.objetivo ? Math.min(100, (r.gHora / r.objetivo) * 100) : 0;
+  return `<div class="plan-registro"><strong>¿Qué tomaste durante la sesión?</strong>
+    <div class="plan-tomar">${r.productos.map((it, i) => `<button type="button" data-acc="tomar" data-v="${i}">+ ${esc(udTexto(it, 1))} <small>${nombreSiHace(it) ? esc(nombreSiHace(it)) + " · " : ""}${n0(it.cUd)} g</small></button>`).join("")}</div>
+    <p class="nota">${r.tomado ? `Llevas <strong>${r.tomado} g</strong> de carbos: <strong>${r.gHora} g/h</strong>${r.objetivo ? ` de ${r.objetivo} g/h previstos` : ""}.` : "Toca lo que tomaste (una vez por unidad). Así veo tus g/h y cómo vas entrenando el estómago."}</p>
+    ${r.objetivo && r.tomado ? `<div class="nutri-barra"><i style="width:${pct}%;background:var(--nutri-carb)"></i></div>` : ""}</div>`;
 }
 // ----- Iconos de cada comida (dibujos de línea con un tono suave) -----
 const icono = (color, trazos) => `<span class="nutri-ico" style="--c:${color}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trazos}</svg></span>`;
@@ -203,6 +271,7 @@ const ICONO_COMIDA = {
   Comida: icono("#2fd27a", '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>'),
   Merienda: icono("#ff7a90", '<path d="M12 7c-3-2-7-1-7 4 0 5 3 9 5 9 1 0 1.5-.5 2-.5s1 .5 2 .5c2 0 5-4 5-9 0-5-4-6-7-4z"/><path d="M12 7c0-2 1-4 3-4"/>'),
   Cena: icono("#8f9bff", '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
+  Entreno: icono("#f5b942", '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), // lo que tomas entrenando (geles, isotónica...)
 };
 // Un emoji pequeño según el alimento (por palabras del nombre)
 const EMOJIS = [
@@ -246,13 +315,13 @@ function lunesDe(f) {
 // Resumen de un día: lo comido, su objetivo (con el entreno de ese día) y cuánto del objetivo llevas
 function resumenDia(f, p = D.perfil()) {
   const t = D.totales(D.dia(f));
-  const obj = D.objetivoDia(p, kcalEntreno(f).total);
+  const en = kcalEntreno(f), obj = D.objetivoDia(p, en.total, en);
   return { t, obj, anotado: t.kcal >= 1, pct: obj ? t.kcal / obj.kcal : 0 };
 }
 const diaCorto = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "narrow" }).toUpperCase();
 function anilloMini(pct, color) {
   const r = 11, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, pct));
-  return `<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="${r}" fill="none" stroke="var(--elevado)" stroke-width="4"/>
+  return `<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="${r}" fill="none" stroke="var(--nutri-pista)" stroke-width="4"/>
     ${v > 0 ? `<circle cx="15" cy="15" r="${r}" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - v)).toFixed(1)}" transform="rotate(-90 15 15)"/>` : ""}</svg>`;
 }
 function franjaSemana() {
@@ -260,8 +329,8 @@ function franjaSemana() {
   const dias = Array.from({ length: 7 }, (_, i) => D.sumarDias(lun, i));
   const rango = `${new Date(dias[0] + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" })} – ${new Date(dias[6] + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" })}`;
   const titulo = est.fecha === hoy ? "Hoy" : new Date(est.fecha + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
-  return `<div class="nutri-fecha"><button type="button" data-acc="semana" data-v="-7" aria-label="Semana anterior">‹</button><b>${titulo}</b>
-      <button type="button" data-acc="semana" data-v="7" aria-label="Semana siguiente" ${lunesDe(hoy) === lun ? "disabled" : ""}>›</button></div>
+  return `<div class="nutri-fecha"><button type="button" data-acc="dia" data-v="-1" aria-label="Día anterior">‹</button><b>${titulo}</b>
+      <button type="button" data-acc="dia" data-v="1" aria-label="Día siguiente" ${est.fecha >= hoy ? "disabled" : ""}>›</button></div>
     <div class="nutri-franja" role="group" aria-label="Días de la semana ${rango}">${dias.map((f) => {
       const r = resumenDia(f, p);
       const color = r.pct > 1.05 ? "var(--nutri-carb)" : "var(--acento)";
@@ -292,20 +361,24 @@ function htmlSemana() {
           return `<button type="button" class="nutri-barra-dia" data-acc="ir-dia-hoy" data-v="${r.f}" aria-label="${r.f}: ${n0(r.t.kcal)} kcal"><i style="height:${r.anotado ? Math.max(4, r.t.kcal / tope * 100) : 3}%;background:${col}"></i></button>`;
         }).join("")}</div>
       <div class="nutri-barras-eje">${res.map((r) => `<span class="${r.f === hoy ? "hoy" : ""}">${diaCorto(r.f)}</span>`).join("")}</div></section>
-    <div class="cifras nutri-cifras"><div><span>Calorías media</span><b>${con.length ? n0(media("kcal")) : "—"}</b></div>
-      <div><span style="color:var(--nutri-prot)">Proteína</span><b>${con.length ? n0(media("p")) + " g" : "—"}</b>${pk ? `<small>${n1(pk)} g/kg</small>` : ""}</div>
-      <div><span>Días anotados</span><b>${con.length}/7</b></div></div>
+    <section class="tarjeta-entreno"><div class="cifras nutri-cifras"><div><span>Calorías media</span><b>${con.length ? n0(media("kcal")) : "—"}</b></div>
+      <div><span style="color:var(--nutri-prot-t)">Proteína</span><b>${con.length ? n0(media("p")) + " g" : "—"}</b>${pk ? `<small>${n1(pk)} g/kg</small>` : ""}</div>
+      <div><span>Días anotados</span><b>${con.length}/7</b></div></div></section>
     ${con.length ? `<section class="tarjeta-entreno"><h2>Reparto de las calorías (media)</h2>
       <div class="nutri-reparto"><i style="width:${kP / kt * 100}%;background:var(--nutri-prot)"></i><i style="width:${kC / kt * 100}%;background:var(--nutri-carb)"></i><i style="width:${kG / kt * 100}%;background:var(--nutri-grasa)"></i></div>
-      <div class="nutri-reparto-leyenda"><span style="color:var(--nutri-prot)">Proteína ${Math.round(kP / kt * 100)} %</span><span style="color:var(--nutri-carb)">Carbos ${Math.round(kC / kt * 100)} %</span><span style="color:var(--nutri-grasa)">Grasa ${Math.round(kG / kt * 100)} %</span></div>
+      <div class="nutri-reparto-leyenda"><span style="color:var(--nutri-prot-t)">Proteína ${Math.round(kP / kt * 100)} %</span><span style="color:var(--nutri-carb-t)">Carbos ${Math.round(kC / kt * 100)} %</span><span style="color:var(--nutri-grasa-t)">Grasa ${Math.round(kG / kt * 100)} %</span></div>
       <p class="nota">La línea de puntos es tu objetivo de un día sin entreno. Toca una barra para abrir ese día.</p></section>`
-    : `<section class="tarjeta-entreno"><p class="nota">Esta semana aún no hay comidas anotadas.</p></section>`}`;
+    : `<section class="tarjeta-entreno"><p class="nota">Esta semana aún no hay comidas anotadas.</p></section>`}
+    ${htmlEnergia(lun)}`;
 }
 
+// Barra de un macro: ✓ cuando llegas (95 %+) y en rojo si te pasas más de un 10 %
 function macro(nombre, v, obj, color) {
-  const pct = Math.min(100, obj ? (v / obj) * 100 : 0);
-  return `<div class="nutri-macro"><div><span>${nombre}</span><span><b>${n0(v)}</b> / ${n0(obj)} g</span></div>
-    <div class="nutri-barra"><i style="width:${pct}%;background:${color}"></i></div></div>`;
+  const pct = obj ? (v / obj) * 100 : 0;
+  const estado = pct > 110 ? "pasado" : pct >= 95 ? "ok" : "";
+  const detalle = estado === "pasado" ? ` <small>· +${n0(v - obj)}</small>` : !estado && obj ? ` <small>· faltan ${n0(obj - v)}</small>` : "";
+  return `<div class="nutri-macro ${estado}"><div><span>${nombre}${estado === "ok" ? " ✓" : ""}</span><span><b>${n0(v)}</b> / ${n0(obj)} g${detalle}</span></div>
+    <div class="nutri-barra"><i style="width:${Math.min(100, pct)}%;background:${estado === "pasado" ? "var(--c-pulso)" : color}"></i></div></div>`;
 }
 
 // ----- AÑADIR (buscador) -----
@@ -356,11 +429,13 @@ function pintarAnadir() {
     return;
   }
   const icoCamara = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>`;
+  const icoLinterna = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v4l-2 3v10a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V10L7 7zM7 7h10M12 13v2"/></svg>`;
   caja.innerHTML = `<header class="cabecera"><h1>${esc(c)}</h1></header><div class="entreno-cuerpo">
     <div class="nutri-buscar-fila"><input class="nutri-buscar" data-campo="busca" type="search" placeholder="Buscar alimento…" value="${esc(est.busca)}" autocomplete="off" enterkeyhint="search">
       <button type="button" class="nutri-camara" data-acc="${est.escaner ? "escaner-cerrar" : "escaner"}" aria-label="Escanear código de barras">${icoCamara}</button></div>
     ${est.escaner ? `<section class="tarjeta-entreno nutri-escaner"><h2>Escanear código de barras</h2>
-        <div class="nutri-visor"><video id="nutri-video" playsinline muted></video><div class="nutri-marco"></div></div>
+        <div class="nutri-visor"><video id="nutri-video" playsinline muted autoplay></video><div class="nutri-marco"></div>
+          <button type="button" class="nutri-linterna${est.linterna ? " activo" : ""}" data-acc="linterna" aria-label="Linterna" aria-pressed="${!!est.linterna}"${est.puedeLinterna ? "" : " hidden"}>${icoLinterna}</button></div>
         <p class="nota" id="nutri-esc-msg">${esc(est.escMsg)}</p>
         <div class="nutri-buscar-fila"><input class="nutri-buscar" data-campo="codigo" type="text" inputmode="numeric" placeholder="O escribe el código" value="${esc(est.codigoManual)}" autocomplete="off">
           <button type="button" class="boton-principal nutri-ir" data-acc="codigo-buscar">Buscar</button></div></section>` : ""}
@@ -379,11 +454,14 @@ function htmlResultados() {
   est.vistos = new Map(); // lo que hay en pantalla, para encontrarlo al tocarlo
   const ver = (a) => { const k = "r" + est.vistos.size; est.vistos.set(k, a); return k; };
   // Fila de resultado: emoji, nombre, una ración típica con sus kcal y los macros por 100 g
+  // Lo grande son las kcal de UNA ración (lo que vas a comer), y el "+" la añade de un toque
   const fila = (a) => {
-    const us = unidadesDe(a), u = us[0], base = us.at(-1).s;
-    const rac = u.gramos ? `100 ${base}` : `1 ${esc(u.s)} · ${n0(a.kcal * u.g / 100)} kcal`;
-    return `<button type="button" class="nutri-res nutri-res-ico" data-acc="elegir" data-v="${ver(a)}"><span class="nutri-emo" aria-hidden="true">${emojiDe(a.nombre)}</span>
-        <span class="nutri-rec-txt">${esc(a.nombre)}${a.origen === "propio" ? ' <em class="etq">tuyo</em>' : ""}${a.origen === "off" ? ' <em class="etq etq-off">súper</em>' : ""}<small>${rac} · P ${n1(a.p)} · C ${n1(a.c)} · G ${n1(a.g)}</small></span><b>${n0(a.kcal)}<small>/100 ${base}</small></b></button>`;
+    const us = unidadesDe(a), u = us[0], base = us.at(-1).s, k = ver(a);
+    const kcalRac = u.gramos ? a.kcal : a.kcal * u.g / 100;
+    const rac = u.gramos ? `100 ${base}` : `1 ${esc(u.s)}`;
+    return `<div class="nutri-rec"><button type="button" class="nutri-res nutri-res-ico" data-acc="elegir" data-v="${k}"><span class="nutri-emo" aria-hidden="true">${emojiDe(a.nombre)}</span>
+        <span class="nutri-rec-txt">${esc(a.nombre)}${a.origen === "propio" ? ' <em class="etq">tuyo</em>' : ""}${a.origen === "off" ? ' <em class="etq etq-off">súper</em>' : ""}<small>${n0(a.kcal)} kcal/100 ${base} · P ${n1(a.p)} · C ${n1(a.c)} · G ${n1(a.g)}</small></span><b>${n0(kcalRac)}<small>kcal · ${rac}</small></b></button>
+      <button type="button" class="nutri-mas" data-acc="res-anadir" data-v="${k}" aria-label="Añadir ${rac} de ${esc(a.nombre)}">+</button></div>`;
   };
   // Reciente: enseña lo que pusiste la última vez y un "+" para añadirlo igual de un toque
   const filaRec = ({ a, e }) => { const k = ver(a); return `<div class="nutri-rec">
@@ -433,10 +511,29 @@ function entradaDe(a, e) {
   return { comida: est.anadiendo, nombre: a.nombre, cant: e.cant, ud: e.ud || null, udPl: e.udPl || null, udN: e.udN || null, udG: e.udG || null,
     ...D.porciones(a, e.cant), base: { id: a.id, nombre: a.nombre, kcal: a.kcal, p: a.p, c: a.c, g: a.g, az: a.az, fi: a.fi, racion: a.racion, unidad: a.unidad, origen: a.origen, codigo: a.codigo } };
 }
-// Vuelve a Hoy con la comida desplegada
-function volverAHoy() {
-  est.abiertas.add(est.anadiendo);
-  detenerCamara(); est.anadiendo = null; est.editando = null; est.elegido = null; est.escaner = false; est.offRes = null; pintar(); scrollTo(0, 0);
+// ----- Aviso de abajo, con "Deshacer" -----
+// Sale 5 segundos después de añadir, quitar o guardar algo, para que sepas que
+// se ha hecho y puedas darle la vuelta si te equivocaste de un toque.
+let relojAviso = null;
+function aviso(texto, deshacer) {
+  document.querySelector(".nutri-toast")?.remove(); clearTimeout(relojAviso);
+  const el = document.createElement("div");
+  el.className = "nutri-toast"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>${esc(texto)}</span>${deshacer ? `<button type="button">Deshacer</button>` : ""}`;
+  el.querySelector("button")?.addEventListener("click", () => { deshacer(); el.remove(); pintar(); aviso("Deshecho"); });
+  document.body.append(el);
+  relojAviso = setTimeout(() => el.remove(), deshacer ? 5000 : 2500);
+}
+// Guarda cómo estaba un día para poder deshacer lo que viene ahora
+function copiaDia(f = est.fecha) { const antes = structuredClone(D.dia(f)); return () => D.ponerDia(f, antes); }
+// Vuelve a Hoy con la comida desplegada y la enseña (en vez de saltar arriba del todo)
+function volverAHoy(texto, deshacer) {
+  const c = est.anadiendo;
+  est.abiertas.add(c);
+  detenerCamara(); est.anadiendo = null; est.editando = null; est.elegido = null; est.escaner = false; est.offRes = null; pintar();
+  const el = caja.querySelector(`.nutri-comida-cab[data-v="${c}"]`)?.closest(".nutri-comida");
+  if (el) { el.classList.add("recien"); el.scrollIntoView({ block: "center" }); } else scrollTo(0, 0);
+  if (texto) aviso(texto, deshacer);
 }
 // ----- Cantidad del alimento elegido -----
 const gramosElegidos = () => (Number(est.n) || 0) * (est.uds[est.ud]?.g || 1);
@@ -553,13 +650,13 @@ function htmlProgreso() {
       <label>Peso (kg)<input name="kg" type="number" inputmode="decimal" step="any" min="30" max="250" required placeholder="${ult?.kg ?? ""}"></label>
       <label>% grasa (opcional)<input name="grasa" type="number" inputmode="decimal" step="any" min="2" max="60" placeholder="${ult?.grasa ?? ""}"></label>
     </div><button class="boton-principal" type="submit">Guardar</button></form>`;
-  if (!dias.length) return `${htmlRevision()}<section class="tarjeta-entreno"><h2>Tu peso</h2><p class="nota">Pésate por la mañana en ayunas y anótalo aquí. Con unas semanas de datos calculo tu gasto real y ajusto tu objetivo.</p></section>${form}${htmlAtajo()}`;
+  if (!dias.length) return `${htmlRevision()}<section class="tarjeta-entreno"><h2>Tu peso</h2><p class="nota">Pésate por la mañana en ayunas y anótalo aquí. Con unas semanas de datos calculo tu gasto real y ajusto tu objetivo.</p></section>${form}${sudor.htmlSudor()}${htmlAtajo()}`;
   return `${htmlRevision()}<section class="tarjeta-entreno"><h2>Peso · media de 7 días</h2>
     <div class="nutri-peso-cab"><div><b class="nutri-grande">${media ? n1(media) : "—"}</b> <span>kg</span></div>
     <div class="nutri-ritmo"><span>Ritmo semanal</span><b>${ritmo == null ? "—" : (ritmo > 0 ? "+" : "") + n1(ritmo) + " kg"}</b></div></div>
     ${graficaPeso(pesos)}
     ${ult?.grasa ? `<p class="nota">Última grasa corporal: ${ult.grasa} %</p>` : ""}</section>${form}
-    <section class="tarjeta-entreno"><h2>Últimas medidas</h2>${dias.slice(-8).reverse().map((f) => `<div class="nutri-item"><span>${new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}</span><span>${pesos[f].kg ? n1(pesos[f].kg) + " kg" : ""}${pesos[f].grasa ? " · " + n1(pesos[f].grasa) + " % grasa" : ""}${pesos[f].magra ? " · " + n1(pesos[f].magra) + " kg magra" : ""}<button type="button" class="nutri-quitar" data-acc="borrar-peso" data-v="${f}" aria-label="Borrar medida">✕</button></span></div>`).join("")}</section>${htmlAtajo()}`;
+    <section class="tarjeta-entreno"><h2>Últimas medidas</h2>${dias.slice(-8).reverse().map((f) => `<div class="nutri-medida"><span>${new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}</span><span>${pesos[f].kg ? n1(pesos[f].kg) + " kg" : ""}${pesos[f].grasa ? " · " + n1(pesos[f].grasa) + " % grasa" : ""}${pesos[f].magra ? " · " + n1(pesos[f].magra) + " kg magra" : ""}<button type="button" class="nutri-quitar" data-acc="borrar-peso" data-v="${f}" aria-label="Borrar medida">✕</button></span></div>`).join("")}</section>${sudor.htmlSudor()}${htmlAtajo()}`;
 }
 // Puntos de cada día + línea de la media de 7 días (últimas 8 semanas)
 function graficaPeso(pesos) {
@@ -585,9 +682,23 @@ function graficaPeso(pesos) {
 }
 
 // ----- OBJETIVO -----
+// Tabla con lo que toca cada tipo de día (con tu peso y un entreno típico)
+function htmlTiposDia(p) {
+  const ejemplos = { descanso: [0, 0, "descanso"], suave: [0.75, 450, "suave"], medio: [1, 700, "medio"], duro: [1.5, 1000, "duro"], largo: [3.5, 2300, "medio"] };
+  const filas = Object.entries(D.CARGAS).map(([k, c]) => {
+    const [horas, kcal, tipo] = ejemplos[k], o = D.objetivoDia(p, kcal, { tipo, horas });
+    return `<tr><td><b>${c.nombre}</b><small>${k === "descanso" ? "sin entreno" : k === "largo" ? "3 h o más" : k === "duro" ? "intenso o 1,5–3 h" : k === "medio" ? "~1 h a ritmo medio" : "menos de 1 h fácil"}</small></td>
+      <td>${c.carbos[0]}–${c.carbos[1]}<small>g/kg</small></td><td>${n0(o.carbos)} g<small>${n1(o.carbosKg)} g/kg</small></td><td>${o.deficitDia ? "−" + n0(o.deficitDia) : "0"}<small>kcal</small></td></tr>`;
+  }).join("");
+  return `<section class="tarjeta-entreno"><h2>Come para el entreno que toca</h2>
+    <p class="nota">Los carbos son la gasolina del entreno de resistencia: hacen falta muchos los días duros y pocos los de descanso. El déficit se hace sobre todo los días tranquilos; los días duros comes lo que gastas.</p>
+    <div class="tabla-scroll"><table class="nutri-tipos"><thead><tr><th>Día</th><th>Rango</th><th>Tu objetivo</th><th>Déficit</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <p class="nota">Ejemplos con un entreno típico de cada tipo. En Hoy se calcula con tu entreno real. Rangos de Burke y del consenso del COI. Las comidas de antes y después de entrenar se marcan con ⚡ y llevan más carbos.</p></section>`;
+}
 function htmlObjetivo() {
   const p = D.perfil();
-  const o = D.objetivoBase(p);
+  // Con el reparto según el entreno, lo de arriba es tu día de descanso (el de la tabla de abajo)
+  const o = p.periodizar !== false ? D.objetivoDia(p, 0, { tipo: "descanso", horas: 0 }) : D.objetivoBase(p);
   const campo = (n, et, v, extra = "") => `<label>${et}<input name="${n}" type="number" inputmode="decimal" step="any" value="${v ?? ""}" ${extra}></label>`;
   const form = `<form class="tarjeta-entreno nutri-form" data-form="perfil"><h2>Tus datos</h2>
     <div class="nutri-campos">
@@ -600,16 +711,19 @@ function htmlObjetivo() {
     <label>Tu día sin contar el deporte
       <select name="factor">${[[1.2, "Casi todo sentado"], [1.4, "Estudiar + 8.000–10.000 pasos"], [1.55, "Activo (de pie / 12.000+ pasos)"], [1.7, "Muy activo (trabajo físico)"]].map(([v, t]) => `<option value="${v}" ${Number(p.factor) === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <label>Déficit diario (kcal)<input name="deficit" type="number" inputmode="numeric" step="50" min="0" max="800" value="${p.deficit}"></label>
+    <label>Carbos y déficit
+      <select name="periodizar"><option value="si" ${p.periodizar !== false ? "selected" : ""}>Según el entreno de cada día (recomendado)</option><option value="no" ${p.periodizar === false ? "selected" : ""}>Iguales todos los días</option></select></label>
     <button class="boton-principal" type="submit">Calcular</button></form>`;
-  const res = o ? `<section class="tarjeta-entreno"><h2>Tu objetivo (día sin entreno)</h2>
+  const res = o ? `<section class="tarjeta-entreno"><h2>Tu objetivo (${p.periodizar !== false ? "día de descanso" : "día sin entreno"})</h2>
     <div class="cifras nutri-cifras"><div><span>Calorías</span><b>${n0(o.kcal)} <small>kcal</small></b></div><div><span>Proteína</span><b>${o.prot} <small>g</small></b></div><div><span>Grasas</span><b>${o.grasa} <small>g</small></b></div></div>
     <div class="cifras nutri-cifras"><div><span>Carbos</span><b>${o.carbos} <small>g</small></b></div><div><span>Basal</span><b>${n0(o.basal)} <small>kcal</small></b></div><div><span>Mantenimiento</span><b>${n0(o.mantenimiento)} <small>kcal</small></b></div></div>
-    <p class="nota">Los días que entrenes se suma el ${p.pctEntreno} % de las kcal de tu Garmin, y esas calorías extra se reparten en carbohidratos.</p></section>
+    <p class="nota">Los días que entrenes se suma el ${p.pctEntreno} % de las kcal de tu Garmin${p.periodizar !== false ? ", y los carbos y el déficit cambian según el tipo de día (abajo)" : ", y esas calorías extra se reparten en carbohidratos"}.</p></section>
+    ${p.periodizar !== false ? htmlTiposDia(p) : ""}
     <details class="tarjeta-entreno nutri-como"><summary>¿Cómo se calcula?</summary>
       <p><b>Basal:</b> ${p.grasa ? "fórmula de Katch-McArdle (usa tu masa magra)" : "fórmula de Mifflin-St Jeor"}. Es lo que gastas en reposo.</p>
       <p><b>Mantenimiento:</b> basal × ${p.factor} (tu día normal). Garmin añade el entreno aparte.</p>
       <p><b>Déficit:</b> ${p.deficit} kcal menos. Para perder grasa sin perder músculo, lo normal es bajar entre 0,3 y 0,7 % del peso por semana.</p>
-      <p><b>Proteína:</b> ${p.protKg} g por kg. <b>Grasa:</b> ${p.grasaKg} g por kg. <b>Carbos:</b> lo que sobra.</p>
+      <p><b>Proteína:</b> ${p.protKg} g por kg. <b>Grasa:</b> ${p.grasaKg} g por kg${p.periodizar !== false ? " (un poco menos los días duros, nunca menos de 0,7)" : ""}. <b>Carbos:</b> lo que sobra${p.periodizar !== false ? ", y si no llegan al mínimo del día se baja la grasa y luego el déficit" : ""}.</p>
       <p class="nota">Son estimaciones (±10 %). Con tu peso de varias semanas lo ajustaremos a tu gasto real. No sustituye a un dietista-nutricionista.</p></details>` : "";
   return `${res}${form}`;
 }
@@ -622,8 +736,8 @@ function alTocar(e) {
   if (!b) return;
   const v = b.dataset.v;
   switch (b.dataset.acc) {
-    case "sub": detenerCamara(); est.escaner = false; est.sub = v; est.anadiendo = null; pintar(); scrollTo(0, 0); break;
-    case "dia": est.fecha = D.sumarDias(est.fecha, Number(v)); pintar(); break;
+    case "sub": document.querySelector(".nutri-toast")?.remove(); detenerCamara(); est.escaner = false; est.sub = v; est.anadiendo = null; pintar(); scrollTo(0, 0); break;
+    case "dia": { const n = D.sumarDias(est.fecha, Number(v)); est.fecha = n > D.hoy() ? D.hoy() : n; pintar(); break; }
     case "semana": { const n = D.sumarDias(est.fecha, Number(v)); est.fecha = n > D.hoy() ? D.hoy() : n; pintar(); break; }
     case "ir-dia": est.fecha = v; pintar(); break;
     case "ir-dia-hoy": est.fecha = v; est.sub = "hoy"; pintar(); scrollTo(0, 0); break;
@@ -631,9 +745,10 @@ function alTocar(e) {
     case "cerrar": detenerCamara(); est.anadiendo = null; est.editando = null; est.elegido = null; est.escaner = false; est.offRes = null; est.offMsg = ""; pintar(); break;
     case "escaner": est.sinCamara = false; est.escaner = true; est.escMsg = "Abriendo la cámara…"; pintar(); break;
     case "escaner-cerrar": detenerCamara(); est.escaner = false; pintar(); break;
+    case "linterna": cambiarLinterna(b); break;
     case "codigo-buscar": detenerCamara(); buscarCodigo(est.codigoManual); break;
     case "off-buscar": buscarEnOff(); break;
-    case "quitar": D.quitar(est.fecha, v); pintar(); break;
+    case "quitar": { const deshacer = copiaDia(); D.quitar(est.fecha, v); pintar(); aviso("Quitado", deshacer); break; }
     case "plegar": est.abiertas.has(v) ? est.abiertas.delete(v) : est.abiertas.add(v); pintar(); break;
     case "editar": {
       const e = D.dia(est.fecha).find((x) => x.id === v);
@@ -659,8 +774,12 @@ function alTocar(e) {
       else est.n = sube ? (n < 1 ? n + 0.5 : Math.floor(n) + 1) : n <= 1 ? 0.5 : Math.ceil(n) - 1;
       pintar(); break;
     }
-    case "quitar-editando": D.quitar(est.fecha, est.editando); est.editando = null; est.anadiendo = null; est.elegido = null; pintar(); break;
-    case "copiar": D.copiarDia(D.sumarDias(est.fecha, -1), est.fecha); pintar(); break;
+    case "quitar-editando": {
+      const deshacer = copiaDia(), nombre = est.elegido?.nombre || "";
+      D.quitar(est.fecha, est.editando); est.editando = null; est.anadiendo = null; est.elegido = null; pintar();
+      aviso(`Quitado: ${nombre}`, deshacer); break;
+    }
+    case "copiar": { const deshacer = copiaDia(); D.copiarDia(D.sumarDias(est.fecha, -1), est.fecha); pintar(); aviso("Copiadas las comidas de ayer", deshacer); break; }
     case "elegir": {
       const a = est.vistos?.get(v);
       if (a) { prepararCantidad(a, ultimaVez(a.nombre)); pintar(); scrollTo(0, 0); }
@@ -669,14 +788,37 @@ function alTocar(e) {
     case "rec-anadir": {
       const a = est.vistos?.get(v), e = a && ultimaVez(a.nombre);
       if (!e) break;
-      D.anadir(est.fecha, entradaDe(a, e)); est.abiertas.add(est.anadiendo);
+      const deshacer = copiaDia(), en = entradaDe(a, e);
+      D.anadir(est.fecha, en); est.abiertas.add(est.anadiendo);
       // Se queda en el buscador por si quieres añadir más; el + se marca hecho
       b.textContent = "✓"; b.disabled = true; b.classList.add("hecho");
       caja.querySelector(".nutri-repetir")?.remove(); // ya empezaste esta comida: repetirla entera duplicaría cosas
+      aviso(`Añadido: ${a.nombre} · ${n0(en.kcal)} kcal`, deshacer);
       break;
     }
-    case "repetir": D.copiarDia(v, est.fecha, est.anadiendo); volverAHoy(); break;
-    case "menu-anadir": D.anadirComida(est.fecha, v, est.anadiendo); volverAHoy(); break;
+    // "+" de un resultado de búsqueda: una ración típica (o 100 g), sin pasar por la pantalla de cantidad
+    case "tomar": {
+      const it = est.combProds?.[Number(v)];
+      if (!it) break;
+      const a = it.alimento, deshacer = copiaDia(), por = D.porciones(a, it.gUd);
+      D.anadir(est.fecha, { comida: hoyE.COMIDA_ENTRENO, nombre: a.nombre, cant: it.gUd, ...(it.ud.g ? { ud: it.ud.s, udPl: it.ud.pl || null, udN: 1, udG: it.gUd } : {}), ...por,
+        base: { id: a.id, nombre: a.nombre, kcal: a.kcal, p: a.p, c: a.c, g: a.g, az: a.az, fi: a.fi, racion: a.racion, unidad: a.unidad, origen: a.origen, codigo: a.codigo } });
+      pintar(); aviso(`Apuntado: ${textoCantidad(1, it.ud)} de ${a.nombre}`, deshacer); break;
+    }
+    case "res-anadir": {
+      const a = est.vistos?.get(v);
+      if (!a) break;
+      const u = unidadesDe(a)[0], g = u.gramos ? 100 : u.g;
+      const deshacer = copiaDia(), por = D.porciones(a, g);
+      D.anadir(est.fecha, { comida: est.anadiendo, nombre: a.nombre, cant: g, ...(u.gramos ? {} : { ud: u.s, udPl: u.pl || null, udN: 1, udG: u.g }), ...por,
+        base: { id: a.id, nombre: a.nombre, kcal: a.kcal, p: a.p, c: a.c, g: a.g, az: a.az, fi: a.fi, racion: a.racion, unidad: a.unidad, origen: a.origen, codigo: a.codigo } });
+      est.abiertas.add(est.anadiendo);
+      b.textContent = "✓"; b.disabled = true; b.classList.add("hecho");
+      aviso(`Añadido: ${a.nombre} · ${n0(por.kcal)} kcal`, deshacer);
+      break;
+    }
+    case "repetir": { const deshacer = copiaDia(), c = est.anadiendo; D.copiarDia(v, est.fecha, c); volverAHoy(`${c} repetida`, deshacer); break; }
+    case "menu-anadir": { const deshacer = copiaDia(), m = D.guardadas().find((x) => x.id === v); D.anadirComida(est.fecha, v, est.anadiendo); volverAHoy(`Añadida: ${m?.nombre || "comida guardada"}`, deshacer); break; }
     case "menu-borrar": {
       const m = D.guardadas().find((x) => x.id === v);
       // Pide un segundo toque para no borrarla por error
@@ -692,9 +834,10 @@ function alTocar(e) {
     case "confirmar": {
       const a = est.elegido, cant = datosCantidad();
       if (!(cant.cant > 0)) return;
+      const deshacer = copiaDia(), kcal = D.porciones(a, cant.cant).kcal, texto = `${est.editando ? "Cambiado" : "Añadido"}: ${a.nombre} · ${n0(kcal)} kcal`;
       if (est.editando) D.actualizar(est.fecha, est.editando, { comida: est.anadiendo, ...cant, ...D.porciones(a, cant.cant) });
       else D.anadir(est.fecha, { comida: est.anadiendo, nombre: a.nombre, ...cant, ...D.porciones(a, cant.cant), base: { id: a.id, nombre: a.nombre, kcal: a.kcal, p: a.p, c: a.c, g: a.g, az: a.az, fi: a.fi, racion: a.racion, unidad: a.unidad, origen: a.origen, codigo: a.codigo } });
-      volverAHoy(); break;
+      volverAHoy(texto, deshacer); break;
     }
     case "rev-aplicar": case "rev-mantener": {
       const p = D.perfil(), r = D.calcularRevision(p);
@@ -707,7 +850,7 @@ function alTocar(e) {
     }
     case "atajo-preparar": atajoPreparar(); break;
     case "atajo-copiar": navigator.clipboard?.writeText(est.atajoUrl).then(() => { b.textContent = "¡Copiado!"; }, () => { b.textContent = "No se pudo copiar: mantén pulsado el enlace"; }); break;
-    case "borrar-peso": D.borrarPeso(v); pintar(); break;
+    case "borrar-peso": { const antes = D.pesos()[v]; D.borrarPeso(v); pintar(); aviso("Medida borrada", () => D.ponerPeso(v, antes)); break; }
   }
 }
 function alEscribir(e) {
@@ -736,17 +879,19 @@ function alEnviar(e) {
   const d = Object.fromEntries(new FormData(f));
   const num = (x) => (x === "" || x == null ? null : Number(String(x).replace(",", ".")));
   if (f.dataset.form === "perfil") {
-    D.guardarPerfil({ sexo: d.sexo, edad: num(d.edad), altura: num(d.altura), peso: num(d.peso), grasa: num(d.grasa), factor: num(d.factor), deficit: num(d.deficit) ?? 300 });
+    D.guardarPerfil({ sexo: d.sexo, edad: num(d.edad), altura: num(d.altura), peso: num(d.peso), grasa: num(d.grasa), factor: num(d.factor), deficit: num(d.deficit) ?? 300, periodizar: d.periodizar !== "no" });
     // Si cambias el peso aquí, queda anotado hoy (así no lo pisa una medida antigua)
     if (num(d.peso) && num(d.peso) !== D.perfil().peso || !Object.keys(D.pesos()).length) D.guardarPeso(D.hoy(), { kg: num(d.peso), ...(num(d.grasa) ? { grasa: num(d.grasa) } : {}) });
-    pintar();
+    pintar(); scrollTo({ top: 0, behavior: "smooth" }); aviso("Objetivo recalculado");
   } else if (f.dataset.form === "peso") {
+    const antes = D.pesos()[d.fecha];
     D.guardarPeso(d.fecha, { kg: num(d.kg), ...(num(d.grasa) ? { grasa: num(d.grasa) } : {}) });
-    pintar();
+    pintar(); aviso(`Peso guardado: ${n1(num(d.kg))} kg`, () => D.ponerPeso(d.fecha, antes));
   } else if (f.dataset.form === "guardar-comida") {
     const l = D.dia(est.fecha).filter((x) => x.comida === est.guardando);
-    if (l.length) D.guardarComida(d.nombre.trim() || `Mi ${est.guardando.toLowerCase()}`, l);
-    est.guardando = null; pintar();
+    const nombre = d.nombre.trim() || `Mi ${est.guardando.toLowerCase()}`;
+    if (l.length) D.guardarComida(nombre, l);
+    est.guardando = null; pintar(); aviso(`Guardada «${nombre}»: la tienes al añadir`);
   } else if (f.dataset.form === "crear") {
     const a = D.guardarPropio({ nombre: d.nombre.trim(), kcal: num(d.kcal) || 0, p: num(d.p) || 0, c: num(d.c) || 0, g: num(d.g) || 0, az: num(d.az) || 0, fi: num(d.fi) || 0,
       racion: num(d.racion) > 0 ? num(d.racion) : null, unidad: d.unidad?.trim() || (num(d.racion) > 0 ? "ración" : null) });
@@ -770,19 +915,95 @@ async function atajoPreparar() {
 }
 
 // =====================================================================
-// Escáner de código de barras (librería ZXing, solo se descarga al usarlo)
+// Escáner de código de barras
+// ---------------------------------------------------------------------
+// Tres piezas:
+//   1. La cámara (pedirCamara): se pide UNA vez y se reutiliza un rato.
+//   2. El lector (cargarLector): si el navegador trae su propio lector de
+//      códigos ("BarcodeDetector", lo tiene Chrome en Android) usamos ese;
+//      si no (el iPhone), una copia de ZXing-C++ convertida a WebAssembly
+//      que está en vendor/barcode-detector. Solo se descarga la primera vez
+//      que abres el escáner (luego queda guardada y va sin conexión).
+//   3. El bucle (bucleEscaner): unas 8 veces por segundo recorta del vídeo
+//      lo que se ve dentro del recuadro verde y se lo pasa al lector. Da el
+//      código por bueno cuando su dígito de control cuadra y lo ha leído
+//      igual dos veces seguidas (así no se cuela una lectura equivocada).
 // =====================================================================
-let lector = null;
-function cargarZXing() {
-  if (window.ZXing) return Promise.resolve();
+const FORMATOS = ["ean_13", "ean_8", "upc_a", "upc_e"]; // los de los productos de supermercado
+const CARPETA_LECTOR = new URL("../vendor/barcode-detector/", import.meta.url);
+let lectorListo = null, copiaLista = null; // promesas con el lector (se preparan una sola vez)
+
+function cargarScript(url) {
   return new Promise((ok, mal) => {
     const sc = document.createElement("script");
-    sc.src = "vendor/zxing.js";
+    sc.src = url;
     sc.onload = ok; sc.onerror = () => mal(new Error("No se pudo cargar el lector"));
     document.head.append(sc);
   });
 }
+function cargarLector() {
+  if (lectorListo) return lectorListo;
+  lectorListo = (async () => {
+    // 1) ¿El navegador trae su propio lector? Es el más rápido y no hay que descargar nada
+    if ("BarcodeDetector" in window) {
+      try {
+        const soportados = await window.BarcodeDetector.getSupportedFormats();
+        const formats = FORMATOS.filter((f) => soportados.includes(f));
+        if (formats.includes("ean_13")) return new window.BarcodeDetector({ formats });
+      } catch { /* si algo falla, usamos nuestra copia */ }
+    }
+    // 2) Si no, nuestra copia
+    return cargarCopia();
+  })();
+  lectorListo.catch(() => { lectorListo = null; }); // si falló, se reintenta la próxima vez
+  return lectorListo;
+}
+// Nuestra copia del lector (vendor/barcode-detector, crea window.BarcodeDetectionAPI)
+function cargarCopia() {
+  if (copiaLista) return copiaLista;
+  copiaLista = (async () => {
+    if (!window.BarcodeDetectionAPI) await cargarScript(new URL("ponyfill.js", CARPETA_LECTOR));
+    const api = window.BarcodeDetectionAPI;
+    // Por defecto buscaría el archivo .wasm en internet (jsDelivr): le decimos
+    // que lo coja de nuestra carpeta. "fireImmediately" lo descarga ya, así
+    // nos enteramos aquí si falla (por ejemplo, sin conexión la primera vez).
+    await api.prepareZXingModule({
+      overrides: { locateFile: (ruta, prefijo) => (ruta.endsWith(".wasm") ? new URL(ruta, CARPETA_LECTOR).href : prefijo + ruta) },
+      fireImmediately: true,
+    });
+    const lector = new api.BarcodeDetector({ formats: FORMATOS });
+    lector.esCopia = true;
+    return lector;
+  })();
+  copiaLista.catch(() => { copiaLista = null; });
+  return copiaLista;
+}
 function mensajeEscaner(t) { est.escMsg = t; const el = caja.querySelector("#nutri-esc-msg"); if (el) el.textContent = t; }
+
+// ----- ¿Es un código de verdad? -----
+// El último número de un EAN/UPC (el "dígito de control") se calcula con
+// los demás: si no cuadra, la lectura está mal y la ignoramos.
+function controlCuadra(c) {
+  let suma = 0;
+  // Desde la derecha (sin contar el de control), los números pesan 3, 1, 3, 1…
+  for (let i = c.length - 2, peso = 3; i >= 0; i--, peso = 4 - peso) suma += Number(c[i]) * peso;
+  return (10 - (suma % 10)) % 10 === Number(c[c.length - 1]);
+}
+// Un UPC-E (8 números) es un UPC-A (12) con los ceros "comprimidos":
+// para comprobar su dígito de control hay que desplegarlo primero
+function upceAupca(c) {
+  const d = c.slice(1, 7), u = d[5];
+  const medio = u <= "2" ? d.slice(0, 2) + u + "0000" + d.slice(2, 5)
+    : u === "3" ? d.slice(0, 3) + "00000" + d.slice(3, 5)
+    : u === "4" ? d.slice(0, 4) + "00000" + d[4]
+    : d.slice(0, 5) + "0000" + u;
+  return c[0] + medio + c[7];
+}
+function codigoValido(codigo, formato) {
+  if (!/^\d+$/.test(codigo)) return false;
+  if (formato === "upc_e") return codigo.length !== 8 || controlCuadra(upceAupca(codigo));
+  return [8, 12, 13].includes(codigo.length) && controlCuadra(codigo);
+}
 
 // ----- La cámara: se pide UNA vez y se reutiliza -----
 // Cada vez que una web llama a getUserMedia, el iPhone puede volver a
@@ -794,47 +1015,170 @@ function mensajeEscaner(t) { est.escMsg = t; const el = caja.querySelector("#nut
 // Si sales de la app, iOS la apaga y al volver la pedirá una vez más.
 const PAUSA_CAMARA = 2 * 60 * 1000;
 let flujo = null, relojCamara = null;
+let turnoEscaner = 0;      // cambia cada vez que se para el escáner: así un bucle viejo sabe que debe terminar
+let escaneando = false;    // ¿hay un bucle leyendo ahora mismo?
 const flujoVivo = () => flujo && flujo.getVideoTracks().some((t) => t.readyState === "live");
+const pistaVideo = () => flujo?.getVideoTracks()[0];
 async function pedirCamara() {
   clearTimeout(relojCamara);
   if (flujoVivo()) { flujo.getVideoTracks().forEach((t) => (t.enabled = true)); return flujo; }
-  flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  // 1920×1080 si se puede: los códigos pequeños se leen mejor con más detalle
+  flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
   try { localStorage.setItem("mi-horario:camara-ok", "1"); } catch {}
   return flujo;
 }
 function apagarCamara() {
   clearTimeout(relojCamara);
   flujo?.getTracks().forEach((t) => t.stop()); flujo = null;
+  est.linterna = false;
+}
+// Deja la cámara en pausa (sin imagen y sin linterna) y la apaga en 2 minutos
+function pausarCamara() {
+  if (!flujo) return;
+  if (est.linterna) { pistaVideo()?.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); est.linterna = false; }
+  flujo.getVideoTracks().forEach((t) => (t.enabled = false));
+  clearTimeout(relojCamara); relojCamara = setTimeout(apagarCamara, PAUSA_CAMARA);
 }
 // Para de leer códigos, pero deja la cámara lista un rato
 function detenerCamara() {
-  if (lector) { lector.stream = undefined; try { lector.reset(); } catch {} lector = null; } // sin "stream", ZXing no apaga la cámara
-  if (flujo) {
-    flujo.getVideoTracks().forEach((t) => (t.enabled = false));
-    clearTimeout(relojCamara); relojCamara = setTimeout(apagarCamara, PAUSA_CAMARA);
-  }
+  turnoEscaner++; escaneando = false;
+  const v = caja?.querySelector("#nutri-video");
+  if (v) v.srcObject = null;
+  pausarCamara();
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { detenerCamara(); apagarCamara(); } });
+// Si sales de la app se apaga del todo; si vuelves con el escáner abierto, se vuelve a encender
+const enNutricion = () => location.hash.replace(/^#\/?/, "").startsWith("nutricion");
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { detenerCamara(); apagarCamara(); }
+  else if (est.escaner && !est.sinCamara && enNutricion() && caja?.querySelector("#nutri-video")) arrancarCamara();
+});
+// Si te vas a otra pestaña de la app (Horario, Entreno…) con el escáner abierto, deja de leer
+window.addEventListener("hashchange", () => { if (!enNutricion() && escaneando) detenerCamara(); });
+
+// Conecta la cámara al <video> de la pantalla y lo pone en marcha
+async function conectarVideo(video) {
+  if (video.srcObject !== flujo) video.srcObject = flujo;
+  video.muted = true; video.playsInline = true; // el iPhone solo lo reproduce solo si está en silencio y "en línea"
+  try { await video.play(); } catch { /* si otro repintado lo interrumpe no pasa nada */ }
+  video.closest(".nutri-visor")?.classList.add("activo");
+}
+
+// Zoom, enfoque y linterna: solo si esta cámara los permite (se pregunta con getCapabilities)
+async function ajustarCamara() {
+  const pista = pistaVideo();
+  const cap = pista?.getCapabilities?.() || {};
+  const ajustes = [];
+  // Enfoque automático continuo (que vaya reenfocando mientras acercas el producto)
+  if (cap.focusMode?.includes("continuous")) ajustes.push({ focusMode: "continuous" });
+  // Zoom ×2: la cámara de los iPhone Pro no enfoca a menos de unos 15-20 cm,
+  // así que si acercas mucho el código sale borroso. Con zoom lo separas un
+  // poco, enfoca bien y el código sigue viéndose grande.
+  if (cap.zoom?.max >= 1.5) ajustes.push({ zoom: Math.max(cap.zoom.min || 1, Math.min(2, cap.zoom.max)) });
+  // Uno a uno: si la cámara rechaza un ajuste, los otros se aplican igual
+  for (const a of ajustes) { try { await pista.applyConstraints({ advanced: [a] }); } catch {} }
+  est.puedeLinterna = !!cap.torch;
+  const b = caja.querySelector(".nutri-linterna");
+  if (b) b.hidden = !est.puedeLinterna;
+}
+async function cambiarLinterna(b) {
+  const pista = pistaVideo();
+  if (!pista) return;
+  try { await pista.applyConstraints({ advanced: [{ torch: !est.linterna }] }); est.linterna = !est.linterna; } catch {}
+  b.classList.toggle("activo", !!est.linterna); b.setAttribute("aria-pressed", String(!!est.linterna));
+}
 
 async function arrancarCamara() {
   const video = caja.querySelector("#nutri-video");
-  if (!video || lector) return;
+  if (!video) return;
+  // Ya estaba leyendo y solo se ha vuelto a pintar la pantalla: basta con
+  // conectar la cámara al vídeo nuevo (el bucle usa siempre el que se ve)
+  if (escaneando) { conectarVideo(video); return; }
+  escaneando = true;
+  const turno = ++turnoEscaner;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no deja usar la cámara");
-    const [st] = await Promise.all([pedirCamara(), cargarZXing()]);
-    if (!caja.querySelector("#nutri-video") || !est.escaner) { detenerCamara(); return; } // cerraste mientras tanto
-    const Z = window.ZXing;
-    const pistas = new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E]], [Z.DecodeHintType.TRY_HARDER, true]]);
-    lector = new Z.BrowserMultiFormatReader(pistas, 200);
-    mensajeEscaner("Apunta al código de barras");
-    video.closest(".nutri-visor")?.classList.add("activo");
-    await lector.decodeFromStream(st, video, (res) => {
-      if (res && lector) { navigator.vibrate?.(40); detenerCamara(); buscarCodigo(res.getText()); }
-    });
+    const [, lector] = await Promise.all([pedirCamara(), cargarLector()]);
+    // ¿Cerraste el escáner mientras se abría la cámara? Entonces la dejamos en pausa
+    if (turno !== turnoEscaner || !est.escaner) { if (turno === turnoEscaner) detenerCamara(); else if (!escaneando) pausarCamara(); return; }
+    const v = caja.querySelector("#nutri-video");
+    if (!v) { detenerCamara(); return; }
+    await conectarVideo(v);
+    await ajustarCamara();
+    if (turno !== turnoEscaner) return;
+    mensajeEscaner("Pon el código dentro del recuadro");
+    bucleEscaner(turno, lector);
   } catch (e) {
+    if (turno !== turnoEscaner) return;
     detenerCamara();
-    if (/Permission|NotAllowed/i.test(e.name + e.message)) { try { localStorage.removeItem("mi-horario:camara-ok"); } catch {} }
-    mensajeEscaner(/Permission|NotAllowed/i.test(e.name + e.message) ? "Sin permiso para la cámara. Puedes escribir el código debajo." : `No pude abrir la cámara (${e.message}). Escribe el código debajo.`);
+    const permiso = /Permission|NotAllowed/i.test(e.name + e.message);
+    if (permiso) { try { localStorage.removeItem("mi-horario:camara-ok"); } catch {} }
+    mensajeEscaner(permiso ? "Sin permiso para la cámara. Puedes escribir el código debajo."
+      : /lector|wasm|fetch|WebAssembly/i.test(e.message) ? "No pude preparar el lector de códigos (¿sin conexión?). Escribe el código debajo."
+      : `No pude abrir la cámara (${e.message}). Escribe el código debajo.`);
+  }
+}
+
+// Qué trozo de la imagen de la cámara se ve dentro del recuadro verde.
+// El vídeo se enseña "recortado para llenar" la caja (object-fit: cover),
+// así que hay que deshacer ese recorte para saber qué píxeles caen dentro.
+function zonaDelMarco(video) {
+  const vw = video.videoWidth, vh = video.videoHeight, todo = { x: 0, y: 0, w: vw, h: vh };
+  const rv = video.getBoundingClientRect(), rm = video.parentElement?.querySelector(".nutri-marco")?.getBoundingClientRect();
+  if (!rm || !rv.width || !rv.height) return todo;
+  const escala = Math.max(rv.width / vw, rv.height / vh);                 // píxeles de pantalla por píxel de cámara
+  const fx = (rv.width - vw * escala) / 2, fy = (rv.height - vh * escala) / 2; // lo que queda fuera por cada lado (negativo)
+  // Un 20 % más grande que el recuadro, por si el código no está justo dentro
+  const w = (rm.width / escala) * 1.2, h = (rm.height / escala) * 1.2;
+  const x = (rm.left - rv.left - fx) / escala - (w - rm.width / escala) / 2;
+  const y = (rm.top - rv.top - fy) / escala - (h - rm.height / escala) / 2;
+  const x0 = Math.max(0, x), y0 = Math.max(0, y);
+  const z = { x: x0, y: y0, w: Math.min(vw, x + w) - x0, h: Math.min(vh, y + h) - y0 };
+  return z.w > 50 && z.h > 30 ? z : todo;
+}
+
+// El bucle que mira la cámara y busca códigos
+async function bucleEscaner(turno, lector) {
+  const lienzo = document.createElement("canvas");
+  const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+  const inicio = Date.now();
+  let vuelta = 0, ultimo = null, ayuda = false, fallos = 0;
+  while (turno === turnoEscaner) {
+    const t0 = performance.now();
+    const video = caja.querySelector("#nutri-video");
+    if (video && video.readyState >= 2 && video.videoWidth) {
+      // 3 de cada 4 veces miramos solo el recuadro (más rápido y con más
+      // detalle); la cuarta, la imagen entera, por si el código está fuera
+      const z = vuelta++ % 4 === 3 ? { x: 0, y: 0, w: video.videoWidth, h: video.videoHeight } : zonaDelMarco(video);
+      const reduce = Math.min(1, 1280 / z.w); // más de 1280 px de ancho no ayuda y va más lento
+      const w = Math.round(z.w * reduce), h = Math.round(z.h * reduce);
+      if (lienzo.width !== w || lienzo.height !== h) { lienzo.width = w; lienzo.height = h; }
+      ctx.drawImage(video, z.x, z.y, z.w, z.h, 0, 0, w, h);
+      let codigos = [];
+      try { codigos = await lector.detect(lienzo); fallos = 0; }
+      catch {
+        // Un fallo suelto no importa (fotograma raro). Si el lector del navegador
+        // falla siempre (pasa en algunos ordenadores), cambiamos a nuestra copia.
+        if (++fallos === 5 && !lector.esCopia) { try { lector = await cargarCopia(); lectorListo = copiaLista; } catch {} }
+      }
+      if (turno !== turnoEscaner) return;
+      const bueno = codigos.find((c) => codigoValido(c.rawValue, c.format));
+      if (bueno) {
+        // Leído igual dos veces en menos de 1,5 s → es ese
+        if (ultimo && ultimo.codigo === bueno.rawValue && Date.now() - ultimo.cuando < 1500) {
+          navigator.vibrate?.(40);
+          detenerCamara();
+          buscarCodigo(bueno.rawValue);
+          return;
+        }
+        ultimo = { codigo: bueno.rawValue, cuando: Date.now() };
+      }
+      if (!ayuda && Date.now() - inicio > 8000) {
+        ayuda = true;
+        mensajeEscaner(`¿No lo lee? Separa el móvil un palmo (15-20 cm) para que enfoque y deja el código entero dentro del recuadro${est.puedeLinterna ? ", o enciende la linterna" : ""}.`);
+      }
+    }
+    // Unas 8 lecturas por segundo como mucho, para no calentar el móvil
+    await new Promise((ok) => setTimeout(ok, Math.max(30, 125 - (performance.now() - t0))));
   }
 }
 // Pregunta a Open Food Facts por un código

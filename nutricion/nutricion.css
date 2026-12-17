@@ -3,12 +3,20 @@
 #seccion-nutricion .cabecera h1 { visibility: visible; }
 #seccion-nutricion {
   --nutri-prot: #5b9cff; --nutri-carb: #f5b942; --nutri-grasa: #c77dff;
+  /* Los mismos colores, más oscuros, para TEXTO sobre fondo claro (los de arriba no se leen sobre blanco) */
+  --nutri-prot-t: #2f6fd6; --nutri-carb-t: #9a6700; --nutri-grasa-t: #8e44c9;
+  /* Fondo de anillos y barras: visible también en modo oscuro */
+  --nutri-pista: color-mix(in srgb, var(--texto) 10%, transparent);
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) #seccion-nutricion { --nutri-prot-t: var(--nutri-prot); --nutri-carb-t: var(--nutri-carb); --nutri-grasa-t: var(--nutri-grasa); --nutri-pista: color-mix(in srgb, var(--texto) 14%, transparent); }
+}
+:root[data-tema="oscuro"] #seccion-nutricion { --nutri-prot-t: var(--nutri-prot); --nutri-carb-t: var(--nutri-carb); --nutri-grasa-t: var(--nutri-grasa); --nutri-pista: color-mix(in srgb, var(--texto) 14%, transparent); }
 .nutri-sub { padding: 0 16px; margin: 4px 0 8px; }
 .nutri-fecha { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .nutri-fecha b { font-size: 1.05rem; }
 .nutri-fecha b::first-letter { text-transform: uppercase; }
-.nutri-fecha button { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--elevado); color: var(--texto); font-size: 1.3rem; }
+.nutri-fecha button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--tarjeta); color: var(--texto); font-size: 1.3rem; }
 .nutri-fecha button:disabled { opacity: .3; }
 .nutri-resumen { display: flex; align-items: center; gap: 12px; }
 .nutri-resumen svg { flex: none; }
@@ -21,7 +29,7 @@
 .nutri-macro > div:first-child { display: flex; justify-content: space-between; }
 .nutri-macro span:last-child { color: var(--suave); }
 .nutri-macro b { color: var(--texto); }
-.nutri-barra { height: 8px; border-radius: 9px; background: var(--elevado); margin-top: 5px; overflow: hidden; }
+.nutri-barra { height: 8px; border-radius: 9px; background: var(--nutri-pista); margin-top: 5px; overflow: hidden; }
 .nutri-barra i { display: block; height: 100%; border-radius: 9px; }
 .nutri-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .nutri-chips span { background: var(--elevado); padding: 6px 12px; border-radius: 99px; font-size: .82rem; }
@@ -30,30 +38,33 @@
 .nutri-comida:first-child { border-top: 0; }
 .nutri-comida-cab { display: flex; justify-content: space-between; align-items: center; }
 .nutri-comida-cab span { color: var(--suave); font-size: .85rem; }
-.nutri-mas { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--elevado); color: var(--acento); font-size: 1.4rem; font-weight: 600; line-height: 1; }
+.nutri-mas { position: relative; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--elevado); color: var(--acento); font-size: 1.4rem; font-weight: 600; line-height: 1; }
 .nutri-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .9rem; color: var(--suave); margin-top: 8px; }
 .nutri-item small { opacity: .8; }
 .nutri-item span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.nutri-quitar { border: 0; background: none; color: var(--suave); padding: 4px 6px 4px 10px; font-size: .85rem; }
+.nutri-quitar { border: 0; background: none; color: var(--suave); padding: 4px 6px 4px 10px; font-size: .95rem; min-width: 44px; min-height: 44px; }
 .nutri-buscar { width: 100%; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--linea); background: var(--tarjeta); color: var(--texto); font: inherit; font-size: 16px; }
 .nutri-res { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 11px 0; border: 0; border-top: 1px solid var(--linea); background: none; color: var(--texto); font: inherit; }
-.nutri-res small { display: block; color: var(--suave); font-size: .76rem; margin-top: 2px; }
+.nutri-res small { display: block; color: var(--suave); font-size: .76rem; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nutri-res b { font-variant-numeric: tabular-nums; }
 .nutri-lista h2 + .nutri-res { border-top: 0; }
-.etq { font-style: normal; font-size: .65rem; padding: 2px 6px; border-radius: 6px; background: var(--hoy); color: var(--acento); font-weight: 700; margin-left: 4px; }
+#seccion-nutricion .etq { font-style: normal; font-size: .65rem; padding: 2px 6px; border-radius: 6px; background: var(--hoy); color: var(--acento); font-weight: 700; margin-left: 4px; }
 .nutri-form { display: grid; gap: 12px; }
 .nutri-form label { display: grid; gap: 5px; font-size: .82rem; color: var(--suave); }
 .nutri-form input, .nutri-form select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--linea); background: var(--elevado); color: var(--texto); font: inherit; font-size: 16px; }
 .nutri-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .nutri-cifras small { color: var(--suave); }
-.boton-secundario { width: 100%; padding: 12px; border-radius: 12px; border: 0; background: var(--elevado); color: var(--texto); font: inherit; font-weight: 600; }
+/* Solo dentro de Nutrición (antes cambiaba también los botones del Horario) */
+#seccion-nutricion .boton-secundario { width: 100%; min-height: 44px; padding: 12px; border-radius: 12px; border: 0; background: var(--elevado); color: var(--texto); font: inherit; font-weight: 600; }
+/* Sobre el fondo de la página (fuera de una tarjeta) el botón tiene color de tarjeta, si no en modo claro no se ve */
+#seccion-nutricion .entreno-cuerpo > .boton-secundario, #seccion-nutricion .entreno-cuerpo > form > .boton-secundario { background: var(--tarjeta); }
 .nutri-peso-cab { display: flex; justify-content: space-between; align-items: flex-end; }
 .nutri-grande { font-size: 2.2rem; letter-spacing: -.03em; }
 .nutri-ritmo { text-align: right; display: grid; }
 .nutri-ritmo span { font-size: .78rem; color: var(--suave); }
 .nutri-grafica { width: 100%; height: auto; margin-top: 10px; }
-.nutri-eje { fill: var(--suave); font-size: 9px; }
-.nutri-como summary { cursor: pointer; font-weight: 600; }
+.nutri-eje { fill: var(--suave); font-size: 11px; }
+.nutri-como summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
 .nutri-como p { font-size: .9rem; }
 .nutri-cifras + .nutri-cifras, .nutri-cifras + .nota { margin-top: 14px; }
 .nutri-cifras b small { font-size: .7rem; font-weight: 600; }
@@ -61,6 +72,52 @@
 .nutri-cifras.cuatro { grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .nutri-url { word-break: break-all; font-size: .75rem; font-family: ui-monospace, monospace; background: var(--elevado); padding: 10px; border-radius: 10px; margin: 10px 0; user-select: all; }
 .nutri-atajo { display: grid; gap: 4px; }
+/* Test de sudor (nutricion/sudor-ui.js) */
+.sudor { display: grid; gap: 10px; }
+.sudor h2, .sudor .nota { margin: 0; }
+.sudor-ico { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--elevado); color: var(--texto); }
+.sudor-ico .ico { width: 20px; height: 20px; }
+.sudor-resumen { display: grid; gap: 8px; }
+.sudor-dep { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--acento) 9%, transparent); }
+.sudor-dep b { font-variant-numeric: tabular-nums; }
+.sudor-dep small { color: var(--suave); font-size: .8rem; }
+.sudor-dep .sudor-dep-rec { display: block; margin-top: 2px; }
+.sudor-como { font-size: .9rem; }
+.sudor-nuevo { min-height: 44px; }
+.sudor-form { padding: 12px; border-radius: 14px; border: 1px solid var(--linea); }
+.sudor-form h3 { margin: 0; }
+.sudor-form input[type="text"], .sudor-form input[type="date"], .sudor-form select { font-size: 16px; min-height: 44px; }
+.sudor-form .boton-principal, .sudor-form .boton-secundario { min-height: 44px; }
+.sudor-etq { display: block; font-size: .82rem; color: var(--suave); margin-bottom: 5px; }
+#seccion-nutricion .sudor-chips { margin-top: 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); overflow: visible; }
+#seccion-nutricion .sudor-chips.chips-mini button { justify-content: center; padding: 8px 6px; }
+#seccion-nutricion .sudor-chips.chips-mini button { min-height: 44px; }
+.sudor-acts { display: grid; gap: 6px; }
+.sudor-act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 10px; text-align: left; border: 1px solid var(--linea); border-radius: 12px; background: none; color: var(--texto); font: inherit; }
+.sudor-act small { display: block; color: var(--suave); font-size: .8rem; margin-top: 1px; }
+.sudor-act.activo { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.sudor-act.activo .sudor-ico { background: var(--acento); color: var(--sobre-acento); }
+.sudor-previa { min-height: 3.2em; }
+.sudor-cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+.sudor-cifras div { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; background: var(--elevado); }
+.sudor-cifras span { font-size: .74rem; color: var(--suave); }
+.sudor-cifras b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.sudor-cifras small { font-size: .72rem; color: var(--suave); font-weight: 600; }
+.sudor-alto, .sudor-cifras b.sudor-alto, .sudor-mal { color: var(--c-pulso, #e5383b); font-weight: 700; }
+.sudor-mal { margin: 0; font-size: .88rem; }
+.sudor-lista h3 { margin: 6px 0 2px; }
+.sudor-test { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--linea); }
+.sudor-lista h3 + .sudor-test { border-top: 0; }
+.sudor-test-txt { flex: 1; min-width: 0; display: grid; }
+.sudor-test-txt b { font-variant-numeric: tabular-nums; }
+.sudor-test-txt small { color: var(--suave); font-size: .8rem; }
+.sudor-test-txt small span { white-space: nowrap; }
+.sudor-sal { padding: 12px; border-radius: 12px; background: var(--elevado); display: grid; gap: 8px; }
+.sudor-sal p { margin: 0; font-size: .92rem; }
+.sudor-sal p small { color: var(--suave); }
+.sudor-sal .chips { flex-wrap: wrap; }
+#seccion-nutricion .sudor-sal .chips.chips-mini button { min-height: 44px; min-width: 64px; justify-content: center; }
+.sudor-aviso { padding: 10px 12px; border-radius: 12px; border-left: 3px solid var(--c-potencia, #d99a00); background: color-mix(in srgb, var(--c-potencia, #d99a00) 10%, transparent); }
 .nutri-como ol { padding-left: 20px; font-size: .9rem; }
 .nutri-como li { margin-bottom: 8px; }
 
@@ -73,7 +130,7 @@
 .nutri-visor video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .nutri-marco { position: absolute; inset: 22% 10%; border: 2px solid var(--acento); border-radius: 12px; box-shadow: 0 0 0 999px rgb(0 0 0 / .35); }
 .nutri-marco::after { content: ""; position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: var(--c-pulso); }
-.etq-off { background: color-mix(in srgb, var(--nutri-carb) 18%, transparent); color: var(--nutri-carb); }
+.etq-off { background: color-mix(in srgb, var(--nutri-carb) 18%, transparent); color: var(--nutri-carb-t); }
 .nutri-rev-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .nutri-rev-cab h2 { margin: 0; }
 .nutri-rev-datos { gap: 10px; margin-bottom: 4px; }
@@ -91,11 +148,34 @@
 .nutri-comida-tit { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .nutri-ico { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
 .nutri-comida-sub { color: var(--suave); font-size: .82rem; margin-top: 1px; }
-.nutri-ok { font-style: normal; font-size: .68rem; font-weight: 700; padding: 2px 7px; border-radius: 99px; margin-left: 6px; color: var(--nutri-prot); background: color-mix(in srgb, var(--nutri-prot) 18%, transparent); white-space: nowrap; }
+.nutri-ok { font-style: normal; font-size: .68rem; font-weight: 700; padding: 2px 7px; border-radius: 99px; margin-left: 6px; color: var(--nutri-prot-t); background: color-mix(in srgb, var(--nutri-prot) 18%, transparent); white-space: nowrap; }
 .nutri-comida-cab .nutri-ico { color: var(--c); font-size: inherit; }
 .nutri-item { margin-left: 48px; }
 .nutri-emo { font-size: 1rem; margin-right: 7px; }
 /* Semana */
+/* Energía disponible (energia-ui.js) */
+.ea h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+#seccion-nutricion .ea-aviso { color: var(--suave); background: var(--elevado); font-weight: 600; margin: 0; }
+.ea-cifra { display: flex; align-items: center; gap: 12px; margin: 2px 0 12px; }
+.ea-cifra b { font-size: 2.6rem; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.ea-cifra span { color: var(--suave); font-size: .8rem; line-height: 1.35; }
+.ea-zonas { position: relative; display: flex; height: 10px; border-radius: 9px; margin: 0 2px; }
+.ea-zonas i { display: block; height: 100%; opacity: .85; }
+.ea-zonas i:first-child { border-radius: 9px 0 0 9px; }
+.ea-zonas i:nth-child(3) { border-radius: 0 9px 9px 0; }
+.ea-marca { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--tarjeta, #fff); border: 3px solid var(--texto); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); }
+.ea-zonas-eje { position: relative; height: 16px; margin: 4px 2px 0; font-size: .7rem; color: var(--suave); }
+.ea-zonas-eje span { position: absolute; transform: translateX(-50%); }
+.ea-veredicto { margin: 8px 0 12px; font-size: .92rem; line-height: 1.45; }
+.ea-dias { display: flex; gap: 8px; height: 110px; margin-bottom: 8px; }
+.ea-dia { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: .72rem; color: var(--suave); }
+.ea-dia b { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.ea-dia-barra { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
+.ea-dia-barra i { display: block; width: 100%; border-radius: 6px 6px 3px 3px; opacity: .85; }
+.ea-senales { margin-top: 6px; }
+.ea-senales .nutri-etq { margin-bottom: 4px; }
+.ea-faltan { margin: 0 0 10px; padding-left: 20px; font-size: .9rem; line-height: 1.45; }
+.ea-formula { background: var(--elevado); border-radius: 10px; padding: 8px 12px; font-variant-numeric: tabular-nums; }
 .nutri-barras { position: relative; display: flex; align-items: flex-end; gap: 10px; height: 160px; margin-top: 4px; }
 .nutri-barra-dia { flex: 1; height: 100%; display: flex; align-items: flex-end; border: 0; background: none; padding: 0; }
 .nutri-barra-dia i { display: block; width: 100%; border-radius: 8px 8px 4px 4px; }
@@ -112,8 +192,9 @@
 .nutri-comida-tit b { font-size: 1rem; }
 .nutri-flecha { margin-left: 6px; vertical-align: -1px; color: var(--suave); transition: transform .2s; }
 .nutri-comida.abierta .nutri-flecha { transform: rotate(180deg); }
-.nutri-comida-sub .nm-p { color: var(--nutri-prot); }
-.nutri-comida-sub .nm-c { color: var(--nutri-carb); }
+.nutri-comida-sub .nm-p { color: var(--nutri-prot-t); }
+.nutri-comida-sub .nm-c { color: var(--nutri-carb-t); }
+.nutri-comida-sub .nm-g { color: var(--nutri-grasa-t); }
 .nutri-comida-der { display: flex; align-items: center; gap: 12px; flex: none; }
 .nutri-comida-der b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .nutri-comida-der small { color: var(--suave); font-size: .72rem; margin-left: 3px; }
@@ -133,7 +214,7 @@ button.nutri-item:active, button.nutri-item:hover { background: var(--elevado); 
 .nutri-cant input { flex: 1; min-width: 0; text-align: center; font-size: 1.8rem; font-weight: 700; padding: 8px; border-radius: 14px; border: 1px solid var(--linea); background: var(--elevado); color: var(--texto); font-variant-numeric: tabular-nums; }
 .nutri-cant button { flex: none; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--elevado); color: var(--acento); font-size: 1.6rem; font-weight: 600; }
 .nutri-uds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.nutri-uds button { border: 1px solid var(--linea); background: none; color: var(--texto); border-radius: 99px; padding: 7px 13px; font: inherit; font-size: .88rem; }
+.nutri-uds button { min-height: 40px; border: 1px solid var(--linea); background: none; color: var(--texto); border-radius: 99px; padding: 7px 13px; font: inherit; font-size: .88rem; }
 .nutri-uds button small { color: var(--suave); font-size: .72rem; margin-left: 2px; }
 .nutri-uds button.activo { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); font-weight: 600; }
 .nutri-uds button.activo small { color: inherit; opacity: .75; }
@@ -164,11 +245,79 @@ button.nutri-item:active, button.nutri-item:hover { background: var(--elevado); 
 .nutri-repetir > b small { font-size: .7rem; color: var(--suave); margin-left: 2px; }
 .nutri-repetir-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--hoy); color: var(--acento); font-size: 1.2rem; font-weight: 700; flex: none; }
 /* Guardar una comida para repetirla otro día */
-.nutri-guardar-btn { margin-top: 10px; border: 0; background: none; color: var(--acento); font: inherit; font-size: .85rem; font-weight: 600; padding: 4px 0; }
+.nutri-guardar-btn { margin-top: 6px; min-height: 44px; border: 0; background: none; color: var(--acento); font: inherit; font-size: .88rem; font-weight: 600; padding: 4px 0; }
 .nutri-guardar { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .nutri-guardar input { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--linea); background: var(--elevado); color: var(--texto); font: inherit; font-size: 16px; }
 .nutri-guardar .boton-principal { width: auto; padding: 9px 14px; }
 .nutri-quitar.seguro { color: var(--c-pulso, #ff5a5f); font-weight: 700; }
+
+/* ----- Interfaz más cómoda en el móvil (2026-12) ----- */
+/* Zona táctil de 44 px aunque el círculo se vea de 36 */
+.nutri-mas::after { content: ""; position: absolute; inset: -5px; }
+#seccion-nutricion .nutri-sub button { min-height: 44px; }
+#seccion-nutricion .chips-mini button { min-height: 40px; padding: 8px 14px; font-size: .9rem; }
+#seccion-nutricion .boton-principal { min-height: 48px; }
+#seccion-nutricion .nutri-guardar .boton-principal, #seccion-nutricion .nutri-buscar-fila .boton-principal { min-height: 44px; }
+/* Resultados del buscador: separados entre sí */
+#nutri-resultados { display: flex; flex-direction: column; gap: 12px; }
+#nutri-resultados:empty { display: none; }
+/* Barras de macros: ✓ al llegar y rojo al pasarse */
+.nutri-macro.ok > div:first-child > span:first-child { color: var(--acento); font-weight: 600; }
+.nutri-macro.pasado > div:first-child > span:last-child { color: var(--c-pulso); }
+.nutri-macro small { color: var(--suave); }
+/* Últimas medidas de peso */
+.nutri-medida { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--linea); font-size: .9rem; }
+.nutri-medida:first-of-type { border-top: 0; }
+.nutri-medida > span:last-child { display: flex; align-items: center; color: var(--suave); font-variant-numeric: tabular-nums; }
+/* Plan de un día sin entreno: plegado en una línea */
+details.plan-dia > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
+details.plan-dia > summary::-webkit-details-marker { display: none; }
+details.plan-dia > summary small { color: var(--suave); font-weight: 500; }
+details.plan-dia > summary::after { content: "›"; color: var(--suave); font-size: 1.3rem; transition: transform .2s; }
+details.plan-dia[open] > summary::after { transform: rotate(90deg); }
+/* Aviso de abajo con "Deshacer" */
+.nutri-toast { position: fixed; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60; max-width: 560px; margin: 0 auto;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; border-radius: 14px;
+  background: var(--texto); color: var(--fondo); font-weight: 600; font-size: .92rem; box-shadow: 0 8px 24px rgb(0 0 0 / .25); animation: nutri-toast .22s ease-out; }
+.nutri-toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 10px 0; }
+.nutri-toast button { flex: none; min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--acento); font: inherit; font-weight: 700; }
+@keyframes nutri-toast { from { transform: translateY(12px); opacity: 0; } }
+/* Recién añadido: un destello para encontrarlo */
+.nutri-comida.recien { animation: nutri-recien 1.4s ease-out; border-radius: 12px; }
+@keyframes nutri-recien { from { background: color-mix(in srgb, var(--acento) 18%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .nutri-toast, .nutri-comida.recien { animation: none; } }
+
+/* ----- Carbos según el entreno ----- */
+/* ⚡ en la esquina del icono de una comida que va cargada de carbos */
+.nutri-ico.cargada { position: relative; }
+.nutri-ico.cargada::after { content: "⚡"; position: absolute; right: -6px; top: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .62rem; background: var(--nutri-carb); box-shadow: 0 0 0 2px var(--tarjeta); }
+.nutri-chip-carga { color: var(--nutri-carb-t); background: color-mix(in srgb, var(--nutri-carb) 18%, transparent) !important; font-weight: 600; }
+.nutri-macro small { font-weight: 500; }
+.plan-reparto { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 10px; }
+.plan-reparto span { display: grid; gap: 2px; text-align: center; padding: 8px 4px; border-radius: 10px; background: var(--elevado); }
+.plan-reparto small { font-size: .7rem; color: var(--suave); white-space: nowrap; }
+.plan-reparto b { font-variant-numeric: tabular-nums; }
+.plan-reparto .cargada { background: color-mix(in srgb, var(--nutri-carb) 20%, transparent); }
+.plan-reparto .cargada small { color: var(--nutri-carb-t); font-weight: 600; }
+.nutri-tipos { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.nutri-tipos th { text-align: left; font-size: .72rem; color: var(--suave); font-weight: 600; padding: 0 6px 6px 0; }
+.nutri-tipos td { padding: 8px 6px 8px 0; border-top: 1px solid var(--linea); vertical-align: top; font-variant-numeric: tabular-nums; }
+.nutri-tipos td small { display: block; font-size: .72rem; color: var(--suave); }
+
+/* ----- Comer durante la sesión ----- */
+.plan-comb { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; gap: 2px; }
+.plan-comb li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--nutri-carb) 12%, transparent); font-size: .9rem; }
+.plan-comb li small { color: var(--suave); }
+.plan-comb li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-comb li.total { background: none; font-weight: 600; }
+.plan-bebida { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-size: .88rem; background: color-mix(in srgb, #5b9cff 12%, transparent); }
+.plan-bebida small { color: var(--suave); }
+.plan-registro { margin-top: 10px; display: grid; gap: 8px; }
+.plan-tomar { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-tomar button { min-height: 44px; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--linea); background: var(--tarjeta); color: var(--texto); font: inherit; font-size: .88rem; font-weight: 600; text-align: left; }
+.plan-tomar button small { display: block; font-weight: 500; color: var(--suave); font-size: .72rem; }
+.plan-registro .nota { margin: 0; }
 
 /* ----- Buscador más pulido (2026-11-27) ----- */
 .nutri-buscar[data-campo="busca"] { padding-left: 40px; background: var(--tarjeta) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 13px center / 18px; }
@@ -193,4 +342,8 @@ button.nutri-item:active, button.nutri-item:hover { background: var(--elevado); 
 .nutri-visor .nutri-marco { z-index: 1; }
 .nutri-marco::after { animation: nutri-barrer 1.8s ease-in-out infinite alternate; box-shadow: 0 0 8px var(--c-pulso); }
 @keyframes nutri-barrer { from { top: 12%; } to { top: 88%; } }
+/* Botón de linterna (solo aparece si la cámara tiene flash) */
+.nutri-linterna { position: absolute; right: 10px; bottom: 10px; z-index: 2; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; touch-action: manipulation; }
+.nutri-linterna.activo { background: #ffd54a; color: #222; }
+.nutri-linterna[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .nutri-marco::after, .nutri-girar { animation: none; } }
