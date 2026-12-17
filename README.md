@@ -23,7 +23,7 @@ Se puede instalar en el móvil como si fuera una app y abre sin internet. Si ini
 | `instalable.js`, `instalable.css`, `sw.js` | Lo que hace que se comporte como una app: abrir sin conexión, recargarse sola si hay versión nueva y explicar en el iPhone cómo añadirla a la pantalla de inicio. |
 | `manifest.json`, `icono*` | Nombre e icono para "instalarla" en el móvil. |
 | `privacidad.html` | Política de privacidad (en español e inglés). Garmin la pide para dar acceso a su API. |
-| `vendor/` | Librerías copiadas tal cual: la de Supabase y `zxing` (leer códigos de barras con la cámara). |
+| `vendor/` | Librerías copiadas tal cual: la de Supabase y `barcode-detector` (leer códigos de barras con la cámara; ZXing-C++ en WebAssembly, licencias MIT y Apache 2.0 en su carpeta). |
 
 ### Horario
 
@@ -149,9 +149,13 @@ En **Planes** diseño una sesión (calentamiento, series, recuperaciones...). Se
 
 ## Nutrición
 
-- **Hoy**: anillo de calorías, macros y las comidas del día. Los alimentos se buscan en la lista propia (`alimentos.js`), por código de barras con la cámara o en Open Food Facts. Las comidas que repito se pueden guardar con nombre y añadir de un toque.
+- **Hoy**: anillo de calorías, macros y las comidas del día. Los alimentos se buscan en la lista propia (`alimentos.js`), por código de barras con la cámara o en Open Food Facts. Las comidas que repito se pueden guardar con nombre y añadir de un toque. Al añadir o quitar algo sale un aviso abajo con **Deshacer**.
 - **Progreso**: mi peso (media de 7 días) y su ritmo. Con unas semanas de datos ajusta el objetivo a mi gasto real.
 - **Objetivo**: mis datos y cómo se calcula el objetivo de calorías y macros. Los días de entreno se suma lo que voy a gastar (con lo planeado en Planes y, cuando llega, lo real del Garmin).
+
+### Escáner de códigos de barras
+
+El botón de la cámara (al añadir un alimento) lee códigos EAN-13, EAN-8 y UPC y busca el producto en Open Food Facts. Usa el lector del propio navegador si lo trae (Chrome en Android) y, si no (el iPhone), la copia de `barcode-detector` de `vendor/barcode-detector`, que solo se descarga la primera vez que abres el escáner y luego funciona sin conexión. Lee la zona del recuadro verde, comprueba el dígito de control y exige ver el mismo código dos veces para no equivocarse. Si la cámara lo permite, aplica zoom ×2 y enfoque continuo (en los iPhone Pro conviene separar el producto unos 15–20 cm) y enseña un botón de linterna. La cámara se pide una vez y queda en pausa 2 minutos por si escaneas otro producto.
 
 ### Peso automático desde la báscula
 

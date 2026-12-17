@@ -241,4 +241,8 @@ details.plan-dia[open] > summary::after { transform: rotate(90deg); }
 .nutri-visor .nutri-marco { z-index: 1; }
 .nutri-marco::after { animation: nutri-barrer 1.8s ease-in-out infinite alternate; box-shadow: 0 0 8px var(--c-pulso); }
 @keyframes nutri-barrer { from { top: 12%; } to { top: 88%; } }
+/* Botón de linterna (solo aparece si la cámara tiene flash) */
+.nutri-linterna { position: absolute; right: 10px; bottom: 10px; z-index: 2; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; touch-action: manipulation; }
+.nutri-linterna.activo { background: #ffd54a; color: #222; }
+.nutri-linterna[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .nutri-marco::after, .nutri-girar { animation: none; } }
