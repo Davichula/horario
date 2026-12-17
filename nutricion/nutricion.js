@@ -49,6 +49,40 @@ export function iniciar(elemento) {
 // Calorías de entreno de ese día: lo que gastaste según Garmin y, si aún no
 // has hecho el entreno planeado de hoy (Entreno → Planes), lo previsto
 const kcalEntreno = (fecha) => hoyE.kcalEntreno(fecha);
+
+// ----- Qué comidas van "cargadas" de carbos -----
+// Los carbos rinden más justo antes de entrenar (llegas con el depósito lleno)
+// y en las horas de después (se recargan más rápido). Como las comidas no
+// tienen hora, usamos una hora típica para cada una.
+const HORA_COMIDA = { Desayuno: 8.5 * 60, Comida: 14.5 * 60, Merienda: 18 * 60, Cena: 21.5 * 60 };
+const PESO_COMIDA = { Desayuno: 1, Comida: 1.3, Merienda: 0.6, Cena: 1.1 }; // qué parte de los carbos suele llevar cada una
+const aMinutos = (h) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+// { Merienda: "antes", Cena: "despues" } según la hora de los entrenos del día.
+// sinHora: hay entreno pero sin hora (no se puede saber qué comidas cargar)
+function momentosCarbos(f) {
+  const e = hoyE.entrenoDelDia(f), m = {};
+  let sinHora = false;
+  for (const x of e.todo) {
+    if (x.intensidad === "suave" && (x.duracion || 0) < 3600) continue; // algo corto y suave no necesita carga
+    const ini = x.hecho ? x.inicio.getHours() * 60 + x.inicio.getMinutes() : x.hora ? aMinutos(x.hora) : null;
+    if (ini == null) { sinHora = true; continue; }
+    const fin = ini + (x.duracion || 3600) / 60;
+    for (const [c, h] of Object.entries(HORA_COMIDA)) {
+      if (h >= fin - 10 && h <= fin + 180) m[c] = "despues";
+      else if (h >= ini - 240 && h <= ini && !m[c]) m[c] = "antes"; // (si coincide con el entreno, la adelantas)
+    }
+  }
+  return { m, sinHora };
+}
+// Reparte los carbos del día entre las comidas (las cargadas llevan más)
+function repartoCarbos(carbos, m) {
+  const w = Object.fromEntries(COMIDAS.map((c) => [c, PESO_COMIDA[c] * (m[c] ? 1.6 : 1)]));
+  const suma = Object.values(w).reduce((a, b) => a + b, 0);
+  return Object.fromEntries(COMIDAS.map((c) => [c, Math.round((carbos * w[c]) / suma / 5) * 5]));
+}
+// El icono de la comida con un ⚡ en la esquina si toca cargar carbos
+const iconoComida = (c, momento) => !momento ? ICONO_COMIDA[c]
+  : ICONO_COMIDA[c].replace('class="nutri-ico"', `class="nutri-ico cargada" title="${momento === "antes" ? "Antes" : "Después"} de entrenar: carbos altos" aria-label="${momento === "antes" ? "Antes" : "Después"} de entrenar: carbos altos"`);
 const todosAlimentos = () => [...D.propios(), ...ALIMENTOS];
 // Lo que has comido, del más nuevo al más viejo: primero lo de ESTA comida
 // (desayuno, comida…) y luego el resto. Cada alimento va una sola vez, con
@@ -108,7 +142,7 @@ function htmlHoy() {
   const entradas = D.dia(est.fecha);
   const t = D.totales(entradas);
   const en = kcalEntreno(est.fecha);
-  const obj = D.objetivoDia(p, en.total);
+  const obj = D.objetivoDia(p, en.total, en);
   const esHoy = est.fecha === D.hoy();
   const nav = franjaSemana();
 
@@ -130,19 +164,21 @@ function htmlHoy() {
       </dl></div>
       ${obj.extra ? `<p class="nota">${en.lista.map((a) => esc(a.nombre) + (a.previsto ? " (previsto)" : "")).join(" + ")}: ${n0(en.total)} kcal${en.lista.some((a) => a.previsto) ? " estimadas" : " según Garmin"} (cuento el ${p.pctEntreno} %).</p>` : ""}
       ${macro("Proteína", t.p, obj.prot, "var(--nutri-prot)")}
-      ${macro("Carbohidratos", t.c, obj.carbos, "var(--nutri-carb)")}
+      ${macro(`Carbohidratos <small>${n1(obj.carbosKg)} g/kg</small>`, t.c, obj.carbos, "var(--nutri-carb)")}
       ${macro("Grasas", t.g, obj.grasa, "var(--nutri-grasa)")}
-      <div class="nutri-chips"><span>Azúcar ${n0(t.az)} g</span><span>Fibra ${n0(t.fi)} / ${n0(14 * obj.kcal / 1000)} g</span></div></section>`;
+      <div class="nutri-chips">${obj.carga ? `<span class="nutri-chip-carga">${obj.carga === "descanso" ? "Descanso" : "Carga " + D.CARGAS[obj.carga].nombre.toLowerCase()} · carbos ${obj.rango[0]}–${obj.rango[1]} g/kg</span>` : ""}<span>Azúcar ${n0(t.az)} g</span><span>Fibra ${n0(t.fi)} / ${n0(14 * obj.kcal / 1000)} g</span></div></section>`;
   }
 
   // Cada comida plegada enseña solo su resumen; al tocarla se despliegan sus alimentos
-  const comidas = COMIDAS.map((c) => {
+  const mom = obj?.carga ? momentosCarbos(est.fecha).m : {};
+  const listaComidas = [...COMIDAS, ...(entradas.some((e) => e.comida === hoyE.COMIDA_ENTRENO) ? [hoyE.COMIDA_ENTRENO] : [])];
+  const comidas = listaComidas.map((c) => {
     const l = entradas.filter((e) => e.comida === c);
     const k = l.reduce((x, e) => x + e.kcal, 0);
     const pr = l.reduce((x, e) => x + (e.p || 0), 0);
     const cb = l.reduce((x, e) => x + (e.c || 0), 0);
     const gr = l.reduce((x, e) => x + (e.g || 0), 0);
-    const buena = c !== "Merienda" && pr >= 30;
+    const buena = c !== "Merienda" && c !== hoyE.COMIDA_ENTRENO && pr >= 30;
     const abierta = l.length > 0 && est.abiertas.has(c);
     const cab = l.length
       ? `data-acc="plegar" data-v="${c}" role="button" tabindex="0" aria-expanded="${abierta}" aria-label="${c}: ${abierta ? "plegar" : "ver alimentos"}"`
@@ -150,7 +186,7 @@ function htmlHoy() {
     const sub = l.length
       ? `<span class="nm-p">P ${n0(pr)}</span> · <span class="nm-c">C ${n0(cb)}</span> · <span class="nm-g">G ${n0(gr)} g</span>`
       : "Sin anotar";
-    return `<div class="nutri-comida${abierta ? " abierta" : ""}"><div class="nutri-comida-cab" ${cab}><div class="nutri-comida-tit">${ICONO_COMIDA[c]}<div><b>${c}</b>${buena ? '<em class="nutri-ok" title="30 g o más de proteína">✓ 30+</em>' : ""}${l.length ? FLECHA : ""}
+    return `<div class="nutri-comida${abierta ? " abierta" : ""}"><div class="nutri-comida-cab" ${cab}><div class="nutri-comida-tit">${iconoComida(c, mom[c])}<div><b>${c}</b>${buena ? '<em class="nutri-ok" title="30 g o más de proteína">✓ 30+</em>' : ""}${l.length ? FLECHA : ""}
       <div class="nutri-comida-sub">${sub}</div></div></div>
       <div class="nutri-comida-der">${l.length ? `<span><b>${n0(k)}</b><small>kcal</small></span>` : ""}<button type="button" class="nutri-mas" data-acc="anadir" data-v="${c}" aria-label="Añadir a ${c}">+</button></div></div>
       ${abierta ? `<div class="nutri-items">${l.map((e) => `<button type="button" class="nutri-item" data-acc="editar" data-v="${e.id}" aria-label="Cambiar ${esc(e.nombre)}">
@@ -191,16 +227,39 @@ function htmlPlanDia(f) {
         <div class="nota">${prin.hecho ? "Hecho" : prin.hora || "Sin hora"} · ${Math.round((prin.duracion || 0) / 60)} min${pl.entreno.todo.length > 1 ? ` · +${pl.entreno.todo.length - 1} más` : ""}</div></div>
         <span class="plan-chip" style="--c:${tipo.color}">${tipo.nombre}</span></div>`
     : `<div class="plan-cab"><div><b>Sin entreno planeado</b><div class="nota">Si planeas uno en Entreno → Planes, lo tengo en cuenta.</div></div><span class="plan-chip" style="--c:${tipo.color}">${tipo.nombre}</span></div>`;
-  const resumenObj = `<p class="plan-obj"><b>${n0(pl.obj.kcal)} kcal</b> · ${n0(pl.obj.carbos)} g de carbos${pl.obj.extra ? ` <small>(+${n0(pl.obj.extra)} por el entreno)</small>` : ""}</p>`;
+  let resumenObj = `<p class="plan-obj"><b>${n0(pl.obj.kcal)} kcal</b> · ${n0(pl.obj.carbos)} g de carbos${pl.obj.carga ? ` (${n1(pl.obj.carbosKg)} g/kg)` : ""}${pl.obj.extra ? ` <small>(+${n0(pl.obj.extra)} por el entreno)</small>` : ""}</p>`;
+  if (pl.obj.carga && pl.tipo !== "descanso") {
+    const { m, sinHora } = momentosCarbos(f), rep = repartoCarbos(pl.obj.carbos, m);
+    resumenObj += `<div class="plan-reparto" aria-label="Carbos por comida">${COMIDAS.map((c) => `<span class="${m[c] ? "cargada" : ""}"><small>${c}${m[c] ? " ⚡" : ""}</small><b>${rep[c]} g</b></span>`).join("")}</div>`;
+    if (!Object.keys(m).length && sinHora) resumenObj += `<p class="nota">Ponle hora al entreno en Entreno → Planes y te digo qué comidas cargar de carbos.</p>`;
+  }
   const chip = (x) => `<span class="${x.tuyo ? "tuyo" : ""}">${x.emoji || emojiDe(x.nombre)} ${esc(x.nombre)}${x.g ? ` ${n0(x.g)} g` : ""}</span>`;
   const linea = pl.pasos.length ? `<div class="plan-linea">${pl.pasos.map((x) => `<div class="plan-paso ${x.clase}">
       <div class="plan-h">${esc(x.hora)}</div><b>${esc(x.titulo)}</b><p>${esc(x.texto)}</p>
-      ${x.ejemplos.length ? `<div class="plan-ej">${x.ejemplos.map(chip).join("")}</div>` : ""}</div>`).join("")}</div>
+      ${x.ejemplos.length ? `<div class="plan-ej">${x.ejemplos.map(chip).join("")}</div>` : ""}
+      ${x.combustible ? htmlCombustible(x.combustible) : ""}${x.registro ? htmlRegistro(x.registro) : ""}</div>`).join("")}</div>
       ${pl.pasos.some((x) => x.ejemplos.some((e) => e.tuyo)) ? `<p class="nota">Los ejemplos en verde salen de lo que sueles comer.</p>` : ""}`
     : `<ul class="plan-consejos">${pl.consejos.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`;
   // Sin entreno (o ya hecho): una línea que se despliega, para que no tape tus comidas
   if (!prin || prin.hecho) return `<details class="tarjeta-entreno plan-dia"><summary><span>Plan de ${fechaT} <small>· ${tipo.nombre.toLowerCase()} · ${n0(pl.obj.carbos)} g carbos</small></span></summary>${cab}${resumenObj}${linea}</details>`;
   return `<section class="tarjeta-entreno plan-dia"><h2>Plan de ${fechaT}</h2>${cab}${resumenObj}${linea}</section>`;
+}
+// Lo que llevar para la sesión: "2 botellas de Bebida isotónica · 60 g"
+const udTexto = (it, n) => textoCantidad(n, it.ud);
+// El nombre solo si añade algo ("2 geles" ya dice que es un gel; "2 botellas" no dice de qué)
+const nombreSiHace = (it) => quitarTildes(it.nombre).includes(quitarTildes(it.ud.s)) ? "" : it.nombre;
+function htmlCombustible(c) {
+  return `<ul class="plan-comb">${c.items.map((it) => `<li><span>${emojiDe(it.nombre)} ${esc(udTexto(it, it.n))} <small>${esc(nombreSiHace(it))}</small></span><b>${n0(it.n * it.cUd)} g</b></li>`).join("")}
+    <li class="total"><span>Total</span><b>${n0(c.items.reduce((s2, it) => s2 + it.n * it.cUd, 0))} g</b></li></ul>`;
+}
+// Después de entrenar: ¿qué tomaste? Cada toque apunta una unidad en la comida "Entreno"
+function htmlRegistro(r) {
+  est.combProds = r.productos;
+  const pct = r.objetivo ? Math.min(100, (r.gHora / r.objetivo) * 100) : 0;
+  return `<div class="plan-registro"><strong>¿Qué tomaste durante la sesión?</strong>
+    <div class="plan-tomar">${r.productos.map((it, i) => `<button type="button" data-acc="tomar" data-v="${i}">+ ${esc(udTexto(it, 1))} <small>${nombreSiHace(it) ? esc(nombreSiHace(it)) + " · " : ""}${n0(it.cUd)} g</small></button>`).join("")}</div>
+    <p class="nota">${r.tomado ? `Llevas <strong>${r.tomado} g</strong> de carbos: <strong>${r.gHora} g/h</strong>${r.objetivo ? ` de ${r.objetivo} g/h previstos` : ""}.` : "Toca lo que tomaste (una vez por unidad). Así veo tus g/h y cómo vas entrenando el estómago."}</p>
+    ${r.objetivo && r.tomado ? `<div class="nutri-barra"><i style="width:${pct}%;background:var(--nutri-carb)"></i></div>` : ""}</div>`;
 }
 // ----- Iconos de cada comida (dibujos de línea con un tono suave) -----
 const icono = (color, trazos) => `<span class="nutri-ico" style="--c:${color}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trazos}</svg></span>`;
@@ -209,6 +268,7 @@ const ICONO_COMIDA = {
   Comida: icono("#2fd27a", '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>'),
   Merienda: icono("#ff7a90", '<path d="M12 7c-3-2-7-1-7 4 0 5 3 9 5 9 1 0 1.5-.5 2-.5s1 .5 2 .5c2 0 5-4 5-9 0-5-4-6-7-4z"/><path d="M12 7c0-2 1-4 3-4"/>'),
   Cena: icono("#8f9bff", '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
+  Entreno: icono("#f5b942", '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), // lo que tomas entrenando (geles, isotónica...)
 };
 // Un emoji pequeño según el alimento (por palabras del nombre)
 const EMOJIS = [
@@ -252,7 +312,7 @@ function lunesDe(f) {
 // Resumen de un día: lo comido, su objetivo (con el entreno de ese día) y cuánto del objetivo llevas
 function resumenDia(f, p = D.perfil()) {
   const t = D.totales(D.dia(f));
-  const obj = D.objetivoDia(p, kcalEntreno(f).total);
+  const en = kcalEntreno(f), obj = D.objetivoDia(p, en.total, en);
   return { t, obj, anotado: t.kcal >= 1, pct: obj ? t.kcal / obj.kcal : 0 };
 }
 const diaCorto = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "narrow" }).toUpperCase();
@@ -618,9 +678,23 @@ function graficaPeso(pesos) {
 }
 
 // ----- OBJETIVO -----
+// Tabla con lo que toca cada tipo de día (con tu peso y un entreno típico)
+function htmlTiposDia(p) {
+  const ejemplos = { descanso: [0, 0, "descanso"], suave: [0.75, 450, "suave"], medio: [1, 700, "medio"], duro: [1.5, 1000, "duro"], largo: [3.5, 2300, "medio"] };
+  const filas = Object.entries(D.CARGAS).map(([k, c]) => {
+    const [horas, kcal, tipo] = ejemplos[k], o = D.objetivoDia(p, kcal, { tipo, horas });
+    return `<tr><td><b>${c.nombre}</b><small>${k === "descanso" ? "sin entreno" : k === "largo" ? "3 h o más" : k === "duro" ? "intenso o 1,5–3 h" : k === "medio" ? "~1 h a ritmo medio" : "menos de 1 h fácil"}</small></td>
+      <td>${c.carbos[0]}–${c.carbos[1]}<small>g/kg</small></td><td>${n0(o.carbos)} g<small>${n1(o.carbosKg)} g/kg</small></td><td>${o.deficitDia ? "−" + n0(o.deficitDia) : "0"}<small>kcal</small></td></tr>`;
+  }).join("");
+  return `<section class="tarjeta-entreno"><h2>Come para el entreno que toca</h2>
+    <p class="nota">Los carbos son la gasolina del entreno de resistencia: hacen falta muchos los días duros y pocos los de descanso. El déficit se hace sobre todo los días tranquilos; los días duros comes lo que gastas.</p>
+    <div class="tabla-scroll"><table class="nutri-tipos"><thead><tr><th>Día</th><th>Rango</th><th>Tu objetivo</th><th>Déficit</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <p class="nota">Ejemplos con un entreno típico de cada tipo. En Hoy se calcula con tu entreno real. Rangos de Burke y del consenso del COI. Las comidas de antes y después de entrenar se marcan con ⚡ y llevan más carbos.</p></section>`;
+}
 function htmlObjetivo() {
   const p = D.perfil();
-  const o = D.objetivoBase(p);
+  // Con el reparto según el entreno, lo de arriba es tu día de descanso (el de la tabla de abajo)
+  const o = p.periodizar !== false ? D.objetivoDia(p, 0, { tipo: "descanso", horas: 0 }) : D.objetivoBase(p);
   const campo = (n, et, v, extra = "") => `<label>${et}<input name="${n}" type="number" inputmode="decimal" step="any" value="${v ?? ""}" ${extra}></label>`;
   const form = `<form class="tarjeta-entreno nutri-form" data-form="perfil"><h2>Tus datos</h2>
     <div class="nutri-campos">
@@ -633,16 +707,19 @@ function htmlObjetivo() {
     <label>Tu día sin contar el deporte
       <select name="factor">${[[1.2, "Casi todo sentado"], [1.4, "Estudiar + 8.000–10.000 pasos"], [1.55, "Activo (de pie / 12.000+ pasos)"], [1.7, "Muy activo (trabajo físico)"]].map(([v, t]) => `<option value="${v}" ${Number(p.factor) === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <label>Déficit diario (kcal)<input name="deficit" type="number" inputmode="numeric" step="50" min="0" max="800" value="${p.deficit}"></label>
+    <label>Carbos y déficit
+      <select name="periodizar"><option value="si" ${p.periodizar !== false ? "selected" : ""}>Según el entreno de cada día (recomendado)</option><option value="no" ${p.periodizar === false ? "selected" : ""}>Iguales todos los días</option></select></label>
     <button class="boton-principal" type="submit">Calcular</button></form>`;
-  const res = o ? `<section class="tarjeta-entreno"><h2>Tu objetivo (día sin entreno)</h2>
+  const res = o ? `<section class="tarjeta-entreno"><h2>Tu objetivo (${p.periodizar !== false ? "día de descanso" : "día sin entreno"})</h2>
     <div class="cifras nutri-cifras"><div><span>Calorías</span><b>${n0(o.kcal)} <small>kcal</small></b></div><div><span>Proteína</span><b>${o.prot} <small>g</small></b></div><div><span>Grasas</span><b>${o.grasa} <small>g</small></b></div></div>
     <div class="cifras nutri-cifras"><div><span>Carbos</span><b>${o.carbos} <small>g</small></b></div><div><span>Basal</span><b>${n0(o.basal)} <small>kcal</small></b></div><div><span>Mantenimiento</span><b>${n0(o.mantenimiento)} <small>kcal</small></b></div></div>
-    <p class="nota">Los días que entrenes se suma el ${p.pctEntreno} % de las kcal de tu Garmin, y esas calorías extra se reparten en carbohidratos.</p></section>
+    <p class="nota">Los días que entrenes se suma el ${p.pctEntreno} % de las kcal de tu Garmin${p.periodizar !== false ? ", y los carbos y el déficit cambian según el tipo de día (abajo)" : ", y esas calorías extra se reparten en carbohidratos"}.</p></section>
+    ${p.periodizar !== false ? htmlTiposDia(p) : ""}
     <details class="tarjeta-entreno nutri-como"><summary>¿Cómo se calcula?</summary>
       <p><b>Basal:</b> ${p.grasa ? "fórmula de Katch-McArdle (usa tu masa magra)" : "fórmula de Mifflin-St Jeor"}. Es lo que gastas en reposo.</p>
       <p><b>Mantenimiento:</b> basal × ${p.factor} (tu día normal). Garmin añade el entreno aparte.</p>
       <p><b>Déficit:</b> ${p.deficit} kcal menos. Para perder grasa sin perder músculo, lo normal es bajar entre 0,3 y 0,7 % del peso por semana.</p>
-      <p><b>Proteína:</b> ${p.protKg} g por kg. <b>Grasa:</b> ${p.grasaKg} g por kg. <b>Carbos:</b> lo que sobra.</p>
+      <p><b>Proteína:</b> ${p.protKg} g por kg. <b>Grasa:</b> ${p.grasaKg} g por kg${p.periodizar !== false ? " (un poco menos los días duros, nunca menos de 0,7)" : ""}. <b>Carbos:</b> lo que sobra${p.periodizar !== false ? ", y si no llegan al mínimo del día se baja la grasa y luego el déficit" : ""}.</p>
       <p class="nota">Son estimaciones (±10 %). Con tu peso de varias semanas lo ajustaremos a tu gasto real. No sustituye a un dietista-nutricionista.</p></details>` : "";
   return `${res}${form}`;
 }
@@ -716,6 +793,14 @@ function alTocar(e) {
       break;
     }
     // "+" de un resultado de búsqueda: una ración típica (o 100 g), sin pasar por la pantalla de cantidad
+    case "tomar": {
+      const it = est.combProds?.[Number(v)];
+      if (!it) break;
+      const a = it.alimento, deshacer = copiaDia(), por = D.porciones(a, it.gUd);
+      D.anadir(est.fecha, { comida: hoyE.COMIDA_ENTRENO, nombre: a.nombre, cant: it.gUd, ...(it.ud.g ? { ud: it.ud.s, udPl: it.ud.pl || null, udN: 1, udG: it.gUd } : {}), ...por,
+        base: { id: a.id, nombre: a.nombre, kcal: a.kcal, p: a.p, c: a.c, g: a.g, az: a.az, fi: a.fi, racion: a.racion, unidad: a.unidad, origen: a.origen, codigo: a.codigo } });
+      pintar(); aviso(`Apuntado: ${textoCantidad(1, it.ud)} de ${a.nombre}`, deshacer); break;
+    }
     case "res-anadir": {
       const a = est.vistos?.get(v);
       if (!a) break;
@@ -790,7 +875,7 @@ function alEnviar(e) {
   const d = Object.fromEntries(new FormData(f));
   const num = (x) => (x === "" || x == null ? null : Number(String(x).replace(",", ".")));
   if (f.dataset.form === "perfil") {
-    D.guardarPerfil({ sexo: d.sexo, edad: num(d.edad), altura: num(d.altura), peso: num(d.peso), grasa: num(d.grasa), factor: num(d.factor), deficit: num(d.deficit) ?? 300 });
+    D.guardarPerfil({ sexo: d.sexo, edad: num(d.edad), altura: num(d.altura), peso: num(d.peso), grasa: num(d.grasa), factor: num(d.factor), deficit: num(d.deficit) ?? 300, periodizar: d.periodizar !== "no" });
     // Si cambias el peso aquí, queda anotado hoy (así no lo pisa una medida antigua)
     if (num(d.peso) && num(d.peso) !== D.perfil().peso || !Object.keys(D.pesos()).length) D.guardarPeso(D.hoy(), { kg: num(d.peso), ...(num(d.grasa) ? { grasa: num(d.grasa) } : {}) });
     pintar(); scrollTo({ top: 0, behavior: "smooth" }); aviso("Objetivo recalculado");

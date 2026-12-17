@@ -20,7 +20,8 @@ const K = {
 const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const escribir = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
-export const PERFIL_BASE = { sexo: "h", edad: null, altura: null, peso: null, grasa: null, factor: 1.4, deficit: 300, protKg: 2, grasaKg: 0.9, pctEntreno: 75 };
+// periodizar: true → los carbos y el déficit cambian según el entreno de cada día (ver CARGAS)
+export const PERFIL_BASE = { sexo: "h", edad: null, altura: null, peso: null, grasa: null, factor: 1.4, deficit: 300, protKg: 2, grasaKg: 0.9, pctEntreno: 75, periodizar: true };
 // Tu peso y % de grasa de la ficha son siempre los más recientes que hayas anotado
 // (a mano o llegados solos desde la báscula), así el objetivo se ajusta solo.
 export function perfil() {
@@ -134,14 +135,59 @@ export function objetivoBase(p) {
   const grasa = Math.round(p.grasaKg * p.peso);
   return { basal: b, mantenimiento, kcal, prot, grasa, carbos: Math.max(0, Math.round((kcal - prot * 4 - grasa * 9) / 4)) };
 }
+// ---------------------------------------------------------------------
+// "Come para el trabajo que toca" (periodización de carbohidratos)
+// ---------------------------------------------------------------------
+// Los carbos que necesitas dependen de lo que entrenas ESE día. Rangos en
+// gramos por kg de peso (Burke y consenso del COI, los que usa Hexis):
+//   descanso 3–4 · suave 4–5 · medio (~1 h) 5–7 · duro o 1,5–3 h 6–10 · largo (3 h o más) 8–12
+// Además el déficit ya no es igual todos los días: es mayor los días de
+// descanso y desaparece los días duros (comer poco justo cuando más
+// gastas se paga en rendimiento y en recuperación). Con una semana normal
+// la media queda parecida a tu déficit; la revisión semanal corrige el resto.
+//   deficit: cuánto de tu déficit se aplica ese día (1 = el normal)
+//   grasa:   g/kg que se suman o restan a tu grasa de siempre (los días duros
+//            se deja sitio a los carbos)
+export const CARGAS = {
+  descanso: { nombre: "Descanso", carbos: [3, 4], deficit: 1.25, grasa: 0.05 },
+  suave: { nombre: "Ligera", carbos: [4, 5], deficit: 1.1, grasa: 0 },
+  medio: { nombre: "Moderada", carbos: [5, 7], deficit: 0.75, grasa: -0.05 },
+  duro: { nombre: "Exigente", carbos: [6, 10], deficit: 0, grasa: -0.1 },
+  largo: { nombre: "Muy larga", carbos: [8, 12], deficit: 0, grasa: -0.1 },
+};
+const GRASA_MINIMA = 0.7; // g/kg: por debajo no se baja nunca (hormonas, vitaminas)
+// La carga del día a partir de lo que entrenas: { tipo: "descanso"|"suave"|"medio"|"duro", horas }
+export function cargaDelDia(dia) {
+  if (!dia || dia.tipo === "descanso") return "descanso";
+  if ((dia.horas || 0) >= 3) return "largo";
+  if (dia.tipo === "duro" || (dia.horas || 0) >= 1.5) return "duro";
+  return dia.tipo === "medio" ? "medio" : "suave";
+}
+
 // Objetivo de un día concreto: la base + una parte de lo que gastaste entrenando ese día.
-// Lo extra se reparte en carbohidratos (en resistencia es lo que más ayuda al rendimiento).
-export function objetivoDia(p, kcalEntreno = 0) {
+// dia = { tipo, horas } (de entreno/hoy.js). Sin "dia", o con periodizar apagado, se
+// hace como antes: mismo déficit todos los días y lo extra va a carbohidratos.
+export function objetivoDia(p, kcalEntreno = 0, dia = null) {
   const base = objetivoBase(p);
   if (!base) return null;
   const extra = Math.round(kcalEntreno * (p.pctEntreno / 100));
-  const kcal = base.kcal + extra;
-  return { ...base, extra, kcal, carbos: base.carbos + Math.round(extra / 4) };
+  if (!dia || p.periodizar === false) {
+    const kcal = base.kcal + extra;
+    const carbos = base.carbos + Math.round(extra / 4);
+    return { ...base, extra, kcal, carbos, carga: null, carbosKg: carbos / p.peso, deficitDia: p.deficit };
+  }
+  const carga = cargaDelDia(dia), c = CARGAS[carga];
+  let deficit = Math.round(p.deficit * c.deficit);
+  let grasa = Math.round(Math.max(GRASA_MINIMA, p.grasaKg + c.grasa) * p.peso);
+  const minimo = Math.round(c.carbos[0] * p.peso); // lo mínimo de carbos para este día
+  const carbosCon = (def, gr) => Math.round((base.mantenimiento - def + extra - base.prot * 4 - gr * 9) / 4);
+  // Si no llega al mínimo de carbos: primero se baja la grasa (hasta su mínimo)...
+  if (carbosCon(deficit, grasa) < minimo) grasa = Math.max(Math.round(GRASA_MINIMA * p.peso), grasa - Math.ceil(((minimo - carbosCon(deficit, grasa)) * 4) / 9));
+  // ... y si aún no llega, se come algo más ese día (menos déficit)
+  if (carbosCon(deficit, grasa) < minimo) deficit = Math.max(0, deficit - (minimo - carbosCon(deficit, grasa)) * 4);
+  const carbos = Math.max(0, carbosCon(deficit, grasa));
+  const kcal = base.mantenimiento - deficit + extra;
+  return { ...base, extra, kcal, grasa, carbos, carga, rango: c.carbos, carbosKg: carbos / p.peso, deficitDia: deficit };
 }
 // Media móvil de 7 días del peso (los días con medida dentro de la ventana)
 export function mediaPeso(p, hasta, dias = 7) {
