@@ -44,7 +44,7 @@ function comida(lunes) {
   for (let i = 0; i < 7; i++) {
     const f = D.sumarDias(lunes, i), l = D.dia(f);
     if (!l.length) continue;
-    const t = D.totales(l), obj = D.objetivoDia(p, hoyE.kcalEntreno(f).total);
+    const t = D.totales(l), en = hoyE.kcalEntreno(f), obj = D.objetivoDia(p, en.total, en);
     dias.push({ t, obj });
   }
   if (!dias.length) return { n: 0 };

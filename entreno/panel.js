@@ -142,9 +142,9 @@ export function pintarResumen(cont, { alCambiar } = {}) {
       </ul>`, { accion: enlace("forma"), icono: "🧭" })}
 
     ${tarjeta("Últimas actividades", `<ul class="ultimas">${ultimas.map((a) => `
-      <li><a href="#entreno/${encodeURIComponent(a.id)}" data-deporte="${a.deporte}">
+      <li><a href="#entreno/${encodeURIComponent(a.id)}" data-deporte="${escapar(a.deporte)}">
         <span class="actividad-icono" aria-hidden="true">${iconoDe(a)}</span>
-        <span><strong>${a.nombre}</strong><small>${new Date(a.inicio).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}</small></span>
+        <span><strong>${escapar(a.nombre)}</strong><small>${new Date(a.inicio).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}</small></span>
         <span class="ultimas-datos">${a.distancia ? (a.deporte === "nadar" ? `${num(a.distancia)} m` : `${num(a.distancia / 1000, 1)} km`) : horas((a.duracion || 0) / 3600)}<small>carga ${an.cargaDe(a, u).tss}</small></span>
       </a></li>`).join("")}</ul>`, { accion: enlace("actividades", "Ver todas"), icono: "🕑" })}`);
   if (cont.querySelector('[data-grafica="totales"]')) dibujarTotales(cont.querySelector('[data-grafica="totales"]'), lista, u);

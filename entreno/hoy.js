@@ -26,6 +26,9 @@ import * as an from "./analisis.js";
 import * as salud from "./salud.js";
 import { listar as listarPlanes, resumenPlan } from "./entrenos.js";
 import * as D from "../nutricion/datos.js";
+import { ALIMENTOS, unidadesDe } from "../nutricion/alimentos.js";
+import { energiaDisponible } from "../nutricion/energia.js";
+import { recomendacionBebida } from "../nutricion/sudor.js";
 
 // ---------------------------------------------------------------------
 // Tus respuestas de la mañana: { "2026-11-24": { sueno: 2, piernas: 1, ... } }
@@ -102,12 +105,14 @@ export function entrenoDelDia(f) {
   const todo = [...hecho, ...pendientes];
   const orden = ["descanso", "suave", "medio", "duro"];
   const tipo = todo.reduce((m, x) => (orden.indexOf(x.intensidad) > orden.indexOf(m) ? x.intensidad : m), "descanso");
-  return { hecho, pendientes, todo, tipo, kcal: todo.reduce((s, x) => s + x.calorias, 0) };
+  const horas = todo.reduce((s, x) => s + (x.duracion || 0), 0) / 3600;
+  return { hecho, pendientes, todo, tipo, horas, kcal: todo.reduce((s, x) => s + x.calorias, 0) };
 }
-// Para Nutrición: { total, lista:[{nombre, calorias, previsto}] }
+// Para Nutrición: { total, tipo, horas, lista:[{nombre, calorias, previsto}] }
+// (tipo y horas sirven para que D.objetivoDia reparta los carbos según el entreno)
 export function kcalEntreno(f) {
   const e = entrenoDelDia(f);
-  return { total: e.kcal, lista: e.todo.map((x) => ({ nombre: x.nombre, calorias: x.calorias, previsto: !x.hecho })) };
+  return { total: e.kcal, tipo: e.tipo, horas: e.horas, lista: e.todo.map((x) => ({ nombre: x.nombre, calorias: x.calorias, previsto: !x.hecho })) };
 }
 
 // ---------------------------------------------------------------------
@@ -162,16 +167,85 @@ function mezclar(tuyos, genericos) {
   return r;
 }
 
+// ---------------------------------------------------------------------
+// COMER DURANTE LA SESIÓN
+// ---------------------------------------------------------------------
+// Cuántos carbos por hora (Jeukendrup 2014 y guía del ACSM):
+//   menos de 1 h → agua · 1–2 h → ~30 g/h · 2–2,5 h → ~60 g/h · más de 2,5 h → hasta 90 g/h
+// Más de 60 g/h solo se absorbe mezclando glucosa y fructosa (geles o bebidas "2:1").
+// El estómago se entrena como las piernas: si en tus últimas sesiones largas
+// tomaste menos, te propongo subir poco a poco (+15 g/h) en vez de saltar a 90.
+export const COMIDA_ENTRENO = "Entreno"; // la "comida" donde se apunta lo que tomas entrenando
+const RE_COMBUSTIBLE = /\bgel|isot[oó]nic|bebida (deportiva|energ)|barrita (de cereales|energ)|d[aá]til|pl[aá]tano|gominol|membrillo|pasas|maltodextrin/i;
+export function gramosHora(deporte, horas, intensidad) {
+  let g = horas < 1 ? 0 : horas < 1.25 ? (intensidad === "duro" ? 20 : 0) : horas < 2 ? 30 : horas < 2.5 ? 60 : 90;
+  if (intensidad === "suave" && g) g = Math.max(20, Math.round((g * 0.66) / 5) * 5);
+  if (deporte === "nadar") g = horas >= 1.5 ? 30 : 0; // en el agua casi no se come: en las pausas
+  return g;
+}
+// Lo que has tomado entrenando en tus sesiones de 75 min o más (últimos 60 días)
+export function historialCombustible(hasta = D.hoy()) {
+  const d = D.diario(), desde = D.sumarDias(hasta, -60), r = [];
+  for (const f of Object.keys(d).sort()) {
+    if (f > hasta || f < desde) continue;
+    const tomado = d[f].filter((e) => e.comida === COMIDA_ENTRENO);
+    const seg = actividadesDe(f).filter((a) => (a.duracion || 0) >= 4500).reduce((s2, a) => s2 + a.duracion, 0);
+    if (tomado.length && seg) r.push({ fecha: f, gHora: Math.round(tomado.reduce((s2, e) => s2 + (e.c || 0), 0) / (seg / 3600)) });
+  }
+  return r;
+}
+// Un producto con lo que lleva UNA unidad (un gel, una botella...)
+function producto(a) {
+  const u = unidadesDe(a)[0];
+  const g = u.gramos ? 30 : u.g; // sin unidad: un puñado de 30 g
+  return { alimento: a, nombre: a.nombre, ud: u.gramos ? { s: "puñado", pl: "puñados" } : u, gUd: g, cUd: (a.c * g) / 100 };
+}
+const deLista = (nombre) => ALIMENTOS.find((a) => a.nombre === nombre);
+// Tus productos de entrenar (los que has anotado o creado) y, detrás, los típicos
+function productosCombustible(deporte) {
+  const tuyos = [...D.propios(), ...tusAlimentos().map((x) => ({ ...x.base, nombre: x.nombre }))]
+    .filter((a) => RE_COMBUSTIBLE.test(a.nombre) && (a.c || 0) >= 5);
+  const tipicos = (deporte === "bici" ? ["Bebida isotónica", "Plátano", "Gel energético", "Barrita de cereales", "Dátiles"]
+    : deporte === "nadar" ? ["Bebida isotónica", "Gel energético"] : ["Bebida isotónica", "Gel energético", "Gominolas", "Dátiles"]).map(deLista).filter(Boolean);
+  const vistos = new Set(), r = [];
+  for (const a of [...tuyos, ...tipicos]) if (!vistos.has(a.nombre)) { vistos.add(a.nombre); r.push(producto(a)); }
+  // La bebida va primero (también hidrata)
+  return r.sort((x, y) => /isot|bebida/i.test(y.nombre) - /isot|bebida/i.test(x.nombre));
+}
+// El plan: g/h, total y con qué productos llegar
+export function combustible(deporte, segundos, intensidad, f = D.hoy()) {
+  const horas = segundos / 3600;
+  const teoria = gramosHora(deporte, horas, intensidad);
+  if (!teoria) return { gHora: 0, horas, total: 0, items: [] };
+  // Entrenar el estómago: como mucho 15 g/h más que lo mejor de tus últimas sesiones
+  const hist = historialCombustible(D.sumarDias(f, -1));
+  const mejor = hist.length ? Math.max(...hist.map((x) => x.gHora)) : null;
+  const gHora = teoria > 60 && (mejor == null || mejor < teoria - 15) ? Math.max(60, Math.min(teoria, (mejor ?? 45) + 15)) : teoria;
+  const total = Math.round((gHora * horas) / 5) * 5;
+  const prods = productosCombustible(deporte), items = [];
+  let falta = total;
+  // Hasta un 40 % con bebida, el resto repartido entre los dos siguientes productos
+  const beb = prods.find((x) => /isot|bebida/i.test(x.nombre));
+  if (beb && horas >= 1.25) { const n = Math.max(1, Math.round((total * 0.4) / beb.cUd)); items.push({ ...beb, n }); falta -= n * beb.cUd; }
+  const otros = prods.filter((x) => x !== beb).slice(0, 2);
+  otros.forEach((x, i) => {
+    if (falta <= 2) return;
+    const n = i === otros.length - 1 ? Math.ceil(falta / x.cUd) : Math.max(1, Math.round(falta / 2 / x.cUd));
+    items.push({ ...x, n }); falta -= n * x.cUd;
+  });
+  return { gHora, teoria, mejor, horas, total, items, mezcla: gHora > 60 };
+}
+
 export function planDelDia(f = D.hoy()) {
   const p = D.perfil();
   const e = entrenoDelDia(f);
-  const obj = D.objetivoDia(p, e.kcal);
+  const obj = D.objetivoDia(p, e.kcal, e);
   const base = D.objetivoDia(p, 0);
   const peso = p.peso || 70;
   const res = { fecha: f, entreno: e, tipo: e.tipo, obj, base, pasos: [], consejos: [] };
   if (e.tipo === "descanso") {
     res.consejos = [
-      "Hoy no hacen falta tantos carbos: tu objetivo ya lo tiene en cuenta.",
+      obj?.carga ? `Día de descanso: ${obj.rango[0]}–${obj.rango[1]} g de carbos por kg (${Math.round(obj.carbos)} g). Aquí es donde se hace el déficit de la semana.` : "Hoy no hacen falta tantos carbos: tu objetivo ya lo tiene en cuenta.",
       `Reparte la proteína en 4 tomas de unos ${Math.round((obj?.prot || 140) / 4)} g.`,
       "Buen día para verdura, fruta y fibra.",
     ];
@@ -194,19 +268,35 @@ export function planDelDia(f = D.hoy()) {
       titulo: "Carbos fáciles, poca grasa", texto: `~${carbosAntes} g de carbohidratos`,
       ejemplos: mezclar(tuyosAntes(carbosAntes), pronto ? GENERICOS.antesCorto : GENERICOS.antes),
     });
-    let titulo = "Solo agua", texto = "Con menos de 1 h no hace falta comer.";
-    if (durMin >= 90) { titulo = "Agua y carbos"; texto = `${prin.intensidad === "suave" ? 30 : 60} g de carbos por hora, desde la primera media hora.`; }
-    else if (durMin >= 60) { titulo = prin.intensidad === "duro" ? "Agua y algo de carbos" : "Agua"; texto = prin.intensidad === "duro" ? "Unos 30 g de carbos a mitad (bebida o un gel)." : "Bebe a sorbos; no hace falta comer."; }
+    const comb = combustible(prin.deporte, prin.duracion || 3600, prin.intensidad, f);
+    let titulo = "Solo agua", texto = durMin < 60 ? "Con menos de 1 h no hace falta comer." : "Bebe a sorbos; no hace falta comer.";
+    if (comb.gHora) {
+      titulo = `${comb.gHora} g de carbos por hora`;
+      texto = `≈ ${comb.total} g en total. Empieza a los 20–30 min y toma algo cada 15–20 min, poco a poco.`;
+      if (comb.mezcla) texto += " Por encima de 60 g/h, mejor geles o bebida con glucosa + fructosa.";
+      if (comb.teoria > comb.gHora) texto += ` Lo ideal serían ${comb.teoria} g/h: como en tus últimas sesiones largas tomaste ${comb.mejor ?? "menos"} g/h, sube poco a poco (el estómago también se entrena).`;
+    }
     if (prin.deporte === "nadar") texto += " Deja una botella en el borde y bebe en las pausas.";
-    res.pasos.push({ clase: "durante", hora: `${inicio != null ? hhmm(inicio) + " · " : ""}${prin.nombre}`, titulo, texto, ejemplos: durMin >= 90 ? mezclar([], GENERICOS.durante) : [] });
+    // Cuánto beber y cuánta sal (con tus tests de sudor si los hay: nutricion/sudor.js)
+    const bebida = recomendacionBebida(prin.deporte, durMin / 60);
+    res.pasos.push({ clase: "durante", hora: `${inicio != null ? hhmm(inicio) + " · " : ""}${prin.nombre}`, titulo, texto, ejemplos: [], combustible: comb.items.length ? comb : null, bebida });
+    res.bebida = bebida;
     res.pasos.push({
       clase: "despues", hora: inicio != null ? `${hhmm(inicio + durMin + 15)} · en la hora siguiente` : "En la hora siguiente",
-      titulo: "Proteína + carbos para recuperar", texto: `~${protDespues} g de proteína y ~${carbosDespues} g de carbos`,
+      titulo: "Proteína + carbos para recuperar", texto: `~${protDespues} g de proteína y ~${carbosDespues} g de carbos`
+        + (res.bebida?.tasa ? `. Y bebe ≈ ${(Math.max(0.2, (res.bebida.tasa - res.bebida.mlHora / 1000) * (durMin / 60)) * res.bebida.despuesPorKg).toLocaleString("es-ES", { maximumFractionDigits: 1 })} L en las horas siguientes, con algo de sal` : ""),
       ejemplos: mezclar(tuyosDespues(protDespues), GENERICOS.despues),
     });
   } else {
     const fin = new Date(prin.inicio.getTime() + (prin.duracion || 0) * 1000);
-    res.pasos.push({ clase: "durante", hora: `Hecho · ${prin.nombre}`, titulo: `${Math.round(prin.calorias)} kcal según Garmin`, texto: "Tu objetivo de hoy ya cuenta lo que gastaste de verdad.", ejemplos: [] });
+    const paso = { clase: "durante", hora: `Hecho · ${prin.nombre}`, titulo: `${Math.round(prin.calorias)} kcal según Garmin`, texto: "Tu objetivo de hoy ya cuenta lo que gastaste de verdad.", ejemplos: [] };
+    // Sesión de 1 h o más: ¿qué tomaste? (para ver tus g/h y entrenar el estómago)
+    if ((prin.duracion || 0) >= 3600 && prin.deporte !== "nadar") {
+      const comb = combustible(prin.deporte, prin.duracion, prin.intensidad, f);
+      const tomado = D.dia(f).filter((x) => x.comida === COMIDA_ENTRENO).reduce((s2, x) => s2 + (x.c || 0), 0);
+      paso.registro = { productos: productosCombustible(prin.deporte).slice(0, 4), tomado: Math.round(tomado), gHora: Math.round(tomado / (prin.duracion / 3600)), objetivo: comb.gHora };
+    }
+    res.pasos.push(paso);
     const horasDesde = (Date.now() - fin) / 36e5;
     if (f === D.hoy() && horasDesde < 3) res.pasos.push({
       clase: "despues", hora: `${hhmm(fin.getHours() * 60 + fin.getMinutes() + 15)} · en la hora siguiente`,
@@ -251,7 +341,7 @@ export function semaforo(f = D.hoy()) {
   // 2. La comida de ayer frente a su objetivo
   const ayer = D.sumarDias(f, -1);
   const comido = D.totales(D.dia(ayer));
-  const objAyer = D.objetivoDia(D.perfil(), entrenoDelDia(ayer).kcal);
+  const eAyer = entrenoDelDia(ayer), objAyer = D.objetivoDia(D.perfil(), eAyer.kcal, eAyer);
   if (!objAyer) add({ id: "comida", nombre: "Comida de ayer", color: "gris", valor: "Sin objetivo", sub: "rellénalo en Nutrición" });
   else if (comido.kcal < 800) add({ id: "comida", nombre: "Comida de ayer", color: "gris", valor: comido.kcal ? "A medias" : "Sin anotar", sub: "anótala en Nutrición" });
   else {
@@ -261,6 +351,16 @@ export function semaforo(f = D.hoy()) {
     add({ id: "comida", nombre: "Comida de ayer", color, valor: `${n0(pct * 100)} % del objetivo`,
       sub: pct < 0.8 ? `${n0(objAyer.kcal - comido.kcal)} kcal de menos` : entrenoAyer && pctC < 0.7 ? "carbos algo cortos" : pct > 1.15 ? "algo por encima" : "bien",
       motivo: pct < 0.8 ? `ayer comiste ${n0(objAyer.kcal - comido.kcal)} kcal menos de lo previsto` : "ayer te quedaste corto de carbos" });
+  }
+
+  // 2b. Energía disponible: lo que comes menos lo que gastas entrenando, por kg
+  //     de masa magra (media de los 7 días hasta ayer; ver nutricion/energia.js)
+  const ea = energiaDisponible(D.sumarDias(f, -1));
+  if (ea.suficiente) {
+    const m = ea.media;
+    add({ id: "energia", nombre: "Energía disponible", color: m < 30 ? "ambar2" : m < 35 && ea.peso?.bajaRapida ? "ambar" : "verde",
+      valor: `${n0(m)} kcal/kg magra`, sub: "media 7 días",
+      motivo: m < 30 ? "llevas días comiendo poco para lo que entrenas" : "comes justo y estás bajando peso deprisa" });
   }
 
   // 3. Lo que sabe el reloj (solo si duermes con él)
